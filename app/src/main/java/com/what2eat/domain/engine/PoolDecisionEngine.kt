@@ -21,7 +21,13 @@ data class PoolCandidateInput(
     /** 任一启用人物 hardExcluded */
     val hardExcludedByAny: Boolean = false,
     /** 距上次被选中过去的天数；null=从未被选中 */
-    val lastChosenDaysAgo: Int? = null
+    val lastChosenDaysAgo: Int? = null,
+    /** v1.7.0：选项挂载的标签集合 */
+    val tags: Set<String> = emptySet(),
+    /** v1.7.0：参考人均价格（元）或档位，null=未填 */
+    val priceLevel: Int? = null,
+    /** v1.7.0：预计用时（分钟），null=未填 */
+    val estimatedMinutes: Int? = null
 )
 
 /**
@@ -31,7 +37,15 @@ data class PoolCandidateInput(
  */
 data class PoolDecisionContext(
     val mealMode: MealMode = MealMode.ANY,
-    val selectedCollections: Set<CollectionType> = emptySet()
+    val selectedCollections: Set<CollectionType> = emptySet(),
+    /** v1.7.0：想吃标签（非空时，候选需至少命中其一） */
+    val includedTags: Set<String> = emptySet(),
+    /** v1.7.0：排除标签（命中任一即硬过滤） */
+    val excludedTags: Set<String> = emptySet(),
+    /** v1.7.0：最大预计用时（分钟，null=不限） */
+    val maxEstimatedMinutes: Int? = null,
+    /** v1.7.0：最大预算上限（null=不限） */
+    val maxPriceLevel: Int? = null
 )
 
 /** 池决策推荐原因类型（UI 生成自然中文，Engine 不硬编码文案） */
@@ -39,7 +53,10 @@ enum class PoolReasonType {
     POOL_LIKED,           // 大家喜欢的店
     POOL_NEVER_CHOSEN,    // 还没去过/没点过
     POOL_RECENTLY_CHOSEN, // 最近刚选过
-    POOL_WANT_TO_TRY      // 一直在待尝试清单
+    POOL_WANT_TO_TRY,     // 一直在待尝试清单
+    POOL_MATCH_TAG,       // 符合所选标签（v1.7.0）
+    POOL_QUICK_MEAL,      // 省时快吃（v1.7.0）
+    POOL_MATCH_BUDGET     // 符合预算（v1.7.0）
 }
 
 /** 单个池候选的评分结果（含权重与原因）。 */
@@ -85,6 +102,11 @@ object PoolDecisionEngine {
     // 待尝试列表加成
     private const val WANT_TO_TRY_BONUS = 10.0
 
+    // v1.7.0：标签 / 省时 / 预算加成
+    private const val MATCH_TAG_BONUS = 15.0
+    private const val QUICK_MEAL_BONUS = 10.0
+    private const val MATCH_BUDGET_BONUS = 8.0
+
     /** 匹配度阈值 */
     private const val HIGH_THRESHOLD = 140.0
     private const val MEDIUM_THRESHOLD = 105.0
@@ -105,7 +127,7 @@ object PoolDecisionEngine {
         seed: Long? = null
     ): PoolRecommendationResult {
         val surviving = candidates.mapNotNull { c ->
-            if (hardFilter(c, context, rejectedIds)) null else score(c)
+            if (hardFilter(c, context, rejectedIds)) null else score(c, context)
         }
 
         if (surviving.isEmpty()) {
@@ -142,6 +164,16 @@ object PoolDecisionEngine {
         if (c.collections.none { it in context.selectedCollections }) return true
         // 5. 与用餐方式类型冲突
         if (!matchesMealMode(c.optionType, context.mealMode)) return true
+        // 6. v1.7.0：排除标签命中
+        if (context.excludedTags.isNotEmpty() && c.tags.any { it in context.excludedTags }) return true
+        // 7. v1.7.0：想吃标签未命中
+        if (context.includedTags.isNotEmpty() && c.tags.none { it in context.includedTags }) return true
+        // 8. v1.7.0：用时超限（仅对已填写用时的选项过滤，未填写保留）
+        val maxMin = context.maxEstimatedMinutes
+        if (maxMin != null && c.estimatedMinutes != null && c.estimatedMinutes > maxMin) return true
+        // 9. v1.7.0：预算超限（仅对已填写参考价格的选项过滤，未填写保留）
+        val maxPrice = context.maxPriceLevel
+        if (maxPrice != null && c.priceLevel != null && c.priceLevel > maxPrice) return true
 
         return false
     }
@@ -160,13 +192,20 @@ object PoolDecisionEngine {
 
     // ── 评分 ──
 
-    private fun score(c: PoolCandidateInput): PoolRecommendationItem {
+    private fun score(c: PoolCandidateInput, context: PoolDecisionContext): PoolRecommendationItem {
         val reasons = mutableListOf<PoolReasonType>()
 
-        // 人物偏好（均值；无人评分 = 0）
-        val preferenceAvg = if (c.preferenceValues.isEmpty()) 0.0
-        else c.preferenceValues.average()
-        if (preferenceAvg >= 1.0) reasons.add(PoolReasonType.POOL_LIKED)
+        // v1.7.0：人物偏好（双人以上采用 min*0.7 + avg*0.3 公平权重，与 DefaultDecisionEngine 对齐）
+        val effectivePref = when {
+            c.preferenceValues.isEmpty() -> 0.0
+            c.preferenceValues.size >= 2 -> {
+                val minPref = c.preferenceValues.min().toDouble()
+                val avgPref = c.preferenceValues.average()
+                minPref * 0.7 + avgPref * 0.3
+            }
+            else -> c.preferenceValues.first().toDouble()
+        }
+        if (effectivePref >= 1.0) reasons.add(PoolReasonType.POOL_LIKED)
 
         // 新鲜度
         val freshnessScore = when {
@@ -191,9 +230,35 @@ object PoolDecisionEngine {
             WANT_TO_TRY_BONUS
         } else 0.0
 
+        // v1.7.0：标签命中加成
+        val tagScore = if (context.includedTags.isNotEmpty() && c.tags.any { it in context.includedTags }) {
+            reasons.add(PoolReasonType.POOL_MATCH_TAG)
+            MATCH_TAG_BONUS
+        } else 0.0
+
+        // v1.7.0：省时快吃加成
+        val maxMin = context.maxEstimatedMinutes
+        val quickScore = if (maxMin != null && c.estimatedMinutes != null && c.estimatedMinutes <= maxMin) {
+            reasons.add(PoolReasonType.POOL_QUICK_MEAL)
+            QUICK_MEAL_BONUS
+        } else 0.0
+
+        // v1.7.0：预算匹配加成
+        val maxPrice = context.maxPriceLevel
+        val budgetScore = if (maxPrice != null && c.priceLevel != null && c.priceLevel <= maxPrice) {
+            reasons.add(PoolReasonType.POOL_MATCH_BUDGET)
+            MATCH_BUDGET_BONUS
+        } else 0.0
+
         val weight = maxOf(
             MIN_WEIGHT,
-            BASE_SCORE + preferenceAvg * PREFERENCE_FACTOR + freshnessScore + wantToTryScore
+            BASE_SCORE +
+                effectivePref * PREFERENCE_FACTOR +
+                freshnessScore +
+                wantToTryScore +
+                tagScore +
+                quickScore +
+                budgetScore
         )
 
         return PoolRecommendationItem(

@@ -46,11 +46,20 @@ enum class PoolListFilter(val label: String, val collectionType: CollectionType)
     HOME_COOK("在家做", CollectionType.HOME_COOK)
 }
 
+data class PoolDecisionTagOption(
+    val name: String,
+    val colorArgb: Int?
+)
+
 /** 池决策 UI 状态 */
 data class PoolDecisionUiState(
     val isLoading: Boolean = true,
     val selectedLists: Set<PoolListFilter> = PoolListFilter.entries.toSet(),
     val mealMode: MealMode = MealMode.ANY,
+    /** v1.7.0：标签与省时快吃筛选 */
+    val availableTags: List<PoolDecisionTagOption> = emptyList(),
+    val selectedTags: Set<String> = emptySet(),
+    val quickOnly: Boolean = false,
     /** 当前推荐 */
     val recommendation: PoolRecommendationItem? = null,
     /** 当前推荐对应的池选项（详情展示用） */
@@ -91,11 +100,15 @@ class PoolDecisionViewModel @Inject constructor(
     // 池数据缓存（init 观察）
     private var options: List<SavedOption> = emptyList()
     private var collectionsByOption: Map<String, Set<CollectionType>> = emptyMap()
+    private var tagsByOption: Map<String, List<String>> = emptyMap()
+    private var tagColors: Map<String, Int> = emptyMap()
     private var enabledProfiles: List<PersonProfile> = emptyList()
     private var preferencesByOption: Map<String, List<PersonOptionPreference>> = emptyMap()
 
     private val selectedLists = MutableStateFlow(PoolListFilter.entries.toSet())
     private val mealMode = MutableStateFlow(MealMode.ANY)
+    private val selectedTags = MutableStateFlow<Set<String>>(emptySet())
+    private val quickOnly = MutableStateFlow(false)
     private val rejectedIds = MutableStateFlow<Set<String>>(emptySet())
 
     init {
@@ -104,18 +117,32 @@ class PoolDecisionViewModel @Inject constructor(
 
     // ── 数据观察 ──
 
+    private data class PoolDecisionSnapshot(
+        val options: List<SavedOption>,
+        val collections: List<com.what2eat.domain.model.SavedOptionCollection>,
+        val tagsByOption: Map<String, List<String>>,
+        val tagColors: Map<String, Int>,
+        val profiles: List<PersonProfile>
+    )
+
     private fun observePoolData() {
         viewModelScope.launch {
             combine(
                 savedOptionRepository.observeAll().distinctUntilChanged(),
                 savedOptionRepository.observeAllCollections().distinctUntilChanged(),
+                savedOptionRepository.observeAllTags().distinctUntilChanged(),
+                savedOptionRepository.observeTagColors().distinctUntilChanged(),
                 personProfileRepository.observeEnabled().distinctUntilChanged()
-            ) { opts, colls, profiles -> Triple(opts, colls, profiles) }
-                .collect { (opts, colls, profiles) ->
-                    options = opts
-                    collectionsByOption = colls.groupBy { it.savedOptionId }
+            ) { opts, colls, tags, colors, profiles ->
+                PoolDecisionSnapshot(opts, colls, tags, colors, profiles)
+            }
+                .collect { snapshot ->
+                    options = snapshot.options
+                    collectionsByOption = snapshot.collections.groupBy { it.savedOptionId }
                         .mapValues { (_, list) -> list.map { it.collectionType }.toSet() }
-                    enabledProfiles = profiles
+                    tagsByOption = snapshot.tagsByOption
+                    tagColors = snapshot.tagColors
+                    enabledProfiles = snapshot.profiles
 
                     // 确认完成后数据变化（如 lastChosenAt 更新）只刷新缓存，不重掷覆盖完成态
                     loadPreferences()
@@ -151,30 +178,52 @@ class PoolDecisionViewModel @Inject constructor(
             enabled = opt.enabled,
             preferenceValues = prefs.map { it.preferenceLevel.value },
             hardExcludedByAny = prefs.any { it.hardExcluded },
-            lastChosenDaysAgo = opt.lastChosenAt?.let { daysAgo(it) }
+            lastChosenDaysAgo = opt.lastChosenAt?.let { daysAgo(it) },
+            tags = tagsByOption[opt.id].orEmpty().toSet(),
+            priceLevel = opt.priceLevel,
+            estimatedMinutes = opt.estimatedMinutes
         )
     }
 
     private fun roll(clearRejected: Boolean) {
         if (clearRejected) rejectedIds.value = emptySet()
 
+        val decidable = decidableOptions()
+        val decidableIds = decidable.map { it.id }.toSet()
+        val tagCounts = mutableMapOf<String, Int>()
+        tagsByOption.forEach { (optionId, tags) ->
+            if (optionId in decidableIds) {
+                tags.forEach { tag -> tagCounts[tag] = (tagCounts[tag] ?: 0) + 1 }
+            }
+        }
+        val availableTags = tagCounts.entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .map { PoolDecisionTagOption(name = it.key, colorArgb = tagColors[it.key]) }
+
+        val activeTags = selectedTags.value.filter { t -> availableTags.any { it.name == t } }.toSet()
+
         val result = PoolDecisionEngine.recommend(
             candidates = buildCandidates(),
             context = PoolDecisionContext(
                 mealMode = mealMode.value,
-                selectedCollections = selectedLists.value.map { it.collectionType }.toSet()
+                selectedCollections = selectedLists.value.map { it.collectionType }.toSet(),
+                includedTags = activeTags,
+                maxEstimatedMinutes = if (quickOnly.value) QUICK_MEAL_MINUTES else null
             ),
             rejectedIds = rejectedIds.value
         )
 
         val recommended = result.recommended
-        val option = recommended?.let { decidableOptions().firstOrNull { o -> o.id == it.optionId } }
+        val option = recommended?.let { decidable.firstOrNull { o -> o.id == it.optionId } }
 
         _uiState.update { state ->
             state.copy(
                 isLoading = false,
                 selectedLists = selectedLists.value,
                 mealMode = mealMode.value,
+                availableTags = availableTags,
+                selectedTags = activeTags,
+                quickOnly = quickOnly.value,
                 recommendation = recommended,
                 currentOption = option,
                 currentCollections = if (option != null) {
@@ -182,8 +231,8 @@ class PoolDecisionViewModel @Inject constructor(
                         .filter { it in (collectionsByOption[option.id].orEmpty()) }
                 } else emptyList(),
                 rerollCount = if (clearRejected) 0 else state.rerollCount,
-                poolIsEmpty = decidableOptions().isEmpty(),
-                isExhausted = result.exhausted && !decidableOptions().isEmpty()
+                poolIsEmpty = decidable.isEmpty(),
+                isExhausted = result.exhausted && decidable.isNotEmpty()
             )
         }
     }
@@ -207,10 +256,28 @@ class PoolDecisionViewModel @Inject constructor(
         roll(clearRejected = true)
     }
 
+    /** v1.7.0：切换标签筛选 */
+    fun toggleTag(tag: String) {
+        selectedTags.value = if (tag in selectedTags.value) {
+            selectedTags.value - tag
+        } else {
+            selectedTags.value + tag
+        }
+        roll(clearRejected = true)
+    }
+
+    /** v1.7.0：切换「30 分钟内快吃」约束 */
+    fun toggleQuickOnly() {
+        quickOnly.value = !quickOnly.value
+        roll(clearRejected = true)
+    }
+
     /** 恢复默认全选列表 */
     fun resetLists() {
         selectedLists.value = PoolListFilter.entries.toSet()
         mealMode.value = MealMode.ANY
+        selectedTags.value = emptySet()
+        quickOnly.value = false
         roll(clearRejected = true)
     }
 
@@ -302,6 +369,7 @@ class PoolDecisionViewModel @Inject constructor(
     }
 
     companion object {
+        private const val QUICK_MEAL_MINUTES = 30
         private const val MILLIS_PER_DAY = 24L * 60 * 60 * 1000
     }
 }

@@ -35,12 +35,20 @@ enum class PoolSort(val label: String) {
     RECENTLY_CHOSEN("最近选择")
 }
 
+data class PoolTagChip(
+    val name: String,
+    val colorArgb: Int?
+)
+
 data class FoodPoolUiState(
     val isLoading: Boolean = true,
     val items: List<SavedOption> = emptyList(),
     val selectedTab: PoolTab = PoolTab.ALL,
     val sort: PoolSort = PoolSort.RECENTLY_ADDED,
     val query: String = "",
+    /** v1.7.0：池页标签快捷筛选 */
+    val availableTags: List<PoolTagChip> = emptyList(),
+    val selectedTag: String? = null,
     /** 全池「待整理」数量（分享收件后待确认的选项），用于 Tab 角标提醒 */
     val reviewCount: Int = 0,
     /** v1.3.0：待整理多选整理模式（仅 NEEDS_REVIEW Tab 可进入） */
@@ -59,35 +67,61 @@ class FoodPoolViewModel @Inject constructor(
     private val selectedTab = MutableStateFlow(PoolTab.ALL)
     private val sortMode = MutableStateFlow(PoolSort.RECENTLY_ADDED)
     private val queryFlow = MutableStateFlow("")
+    private val selectedTagFlow = MutableStateFlow<String?>(null)
 
     init {
         observePool()
     }
+
+    private data class PoolDataSnapshot(
+        val options: List<SavedOption>,
+        val collectionsByOption: Map<String, Set<com.what2eat.domain.model.CollectionType>>,
+        val tagsByOption: Map<String, List<String>>,
+        val tagColors: Map<String, Int>
+    )
+
+    private data class PoolFilterSnapshot(
+        val tab: PoolTab,
+        val sort: PoolSort,
+        val query: String,
+        val selectedTag: String?
+    )
 
     private fun observePool() {
         viewModelScope.launch {
             val dataFlow = combine(
                 repository.observeAll().distinctUntilChanged(),
                 repository.observeAllCollections().distinctUntilChanged(),
-                repository.observeAllTags().distinctUntilChanged()
-            ) { options, collections, tagsByOption ->
-                Triple(options, collections, tagsByOption)
+                repository.observeAllTags().distinctUntilChanged(),
+                repository.observeTagColors().distinctUntilChanged()
+            ) { options, collections, tagsByOption, tagColors ->
+                val collectionsByOption = collections.groupBy { it.savedOptionId }
+                    .mapValues { (_, list) -> list.map { it.collectionType }.toSet() }
+                PoolDataSnapshot(options, collectionsByOption, tagsByOption, tagColors)
             }
             val filterFlow = combine(
                 selectedTab,
                 sortMode,
-                queryFlow
-            ) { tab, sort, query ->
-                Triple(tab, sort, query)
+                queryFlow,
+                selectedTagFlow
+            ) { tab, sort, query, tag ->
+                PoolFilterSnapshot(tab, sort, query, tag)
             }
 
             combine(dataFlow, filterFlow) { data, filter ->
-                val (options, collections, tagsByOption) = data
-                val (tab, sort, query) = filter
+                val (options, collectionsByOption, tagsMap, tagColors) = data
+                val (tab, sort, query, selectedTag) = filter
 
-                val collectionsByOption = collections.groupBy { it.savedOptionId }
-                    .mapValues { (_, list) -> list.map { it.collectionType }.toSet() }
-                val tagsMap = tagsByOption
+                // 统计全池标签出现频次，按使用数降序、名称升序排列
+                val tagCounts = mutableMapOf<String, Int>()
+                tagsMap.values.flatten().forEach { tag ->
+                    tagCounts[tag] = (tagCounts[tag] ?: 0) + 1
+                }
+                val availableTags = tagCounts.entries
+                    .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+                    .map { PoolTagChip(name = it.key, colorArgb = tagColors[it.key]) }
+
+                val effectiveTag = selectedTag?.takeIf { t -> availableTags.any { it.name == t } }
 
                 val filtered = options
                     .filter { opt ->
@@ -95,6 +129,12 @@ class FoodPoolViewModel @Inject constructor(
                             opt,
                             collectionsByOption[opt.id] ?: emptySet(),
                             tab.name
+                        )
+                    }
+                    .filter { opt ->
+                        FoodPoolFilter.matchesTag(
+                            tagsMap[opt.id]?.toSet() ?: emptySet(),
+                            effectiveTag
                         )
                     }
                     .filter { opt ->
@@ -123,6 +163,8 @@ class FoodPoolViewModel @Inject constructor(
                     selectedTab = tab,
                     sort = sort,
                     query = query,
+                    availableTags = availableTags,
+                    selectedTag = effectiveTag,
                     reviewCount = options.count { it.importStatus == ImportStatus.NEEDS_REVIEW },
                     // v1.3.0：选择态跨数据刷新保留（批量操作对失效 id 天然容忍，无需裁剪）
                     selectionMode = _uiState.value.selectionMode,
@@ -203,5 +245,10 @@ class FoodPoolViewModel @Inject constructor(
 
     fun clearQuery() {
         queryFlow.value = ""
+    }
+
+    /** v1.7.0：切换标签筛选（再次点击同一标签取消筛选） */
+    fun selectTag(tag: String?) {
+        selectedTagFlow.value = if (selectedTagFlow.value == tag) null else tag
     }
 }

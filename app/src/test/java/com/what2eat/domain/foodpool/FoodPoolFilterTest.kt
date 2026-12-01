@@ -113,4 +113,14 @@ class FoodPoolFilterTest {
         val sorted = FoodPoolFilter.sort(listOf(a, b), FoodPoolFilter.SortMode.RECENTLY_ADDED)
         assertEquals(listOf("b", "a"), sorted.map { it.id })
     }
+
+    // ── v1.7.0：matchesTag ──
+
+    @Test
+    fun `matchesTag passes all when null and filters when selected`() {
+        assertTrue(FoodPoolFilter.matchesTag(setOf("火锅"), null))
+        assertTrue(FoodPoolFilter.matchesTag(emptySet(), null))
+        assertTrue(FoodPoolFilter.matchesTag(setOf("火锅", "辣"), "火锅"))
+        assertFalse(FoodPoolFilter.matchesTag(setOf("日料"), "火锅"))
+    }
 }

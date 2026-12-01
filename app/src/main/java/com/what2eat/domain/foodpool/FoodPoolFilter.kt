@@ -43,6 +43,12 @@ object FoodPoolFilter {
             optionTags.any { it.contains(q, ignoreCase = true) }
     }
 
+    /** v1.7.0：标签芯片筛选（selectedTag 为 null 时全部通过） */
+    fun matchesTag(
+        optionTags: Set<String>,
+        selectedTag: String?
+    ): Boolean = selectedTag == null || selectedTag in optionTags
+
     /** 池页排序方式（纯 Kotlin，可单测） */
     enum class SortMode { RECENTLY_ADDED, NAME, RECENTLY_VISITED, RECENTLY_CHOSEN }
 

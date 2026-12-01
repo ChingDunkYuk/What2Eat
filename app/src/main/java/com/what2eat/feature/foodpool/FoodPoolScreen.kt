@@ -5,6 +5,7 @@ import com.what2eat.core.designsystem.animation.bounceCombinedClickable
 import com.what2eat.core.designsystem.animation.bouncyPress
 import com.what2eat.core.designsystem.animation.entranceBounce
 import com.what2eat.core.designsystem.animation.gentleBob
+import com.what2eat.core.designsystem.component.TagChip
 import com.what2eat.core.designsystem.icon.What2EatIcons
 
 import android.widget.Toast
@@ -46,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,9 +74,18 @@ import com.what2eat.domain.model.SavedOption
 fun FoodPoolScreen(
     onAddClick: () -> Unit,
     onOptionClick: (SavedOption) -> Unit,
+    initialTab: String? = null,
     viewModel: FoodPoolViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(initialTab) {
+        if (!initialTab.isNullOrBlank()) {
+            runCatching { PoolTab.valueOf(initialTab) }.getOrNull()?.let { target ->
+                viewModel.selectTab(target)
+            }
+        }
+    }
 
     // v0.9.2：标签管理面板
     var showTagManage by remember { mutableStateOf(false) }
@@ -209,6 +220,24 @@ fun FoodPoolScreen(
                 }
             }
 
+            // v1.7.0：标签快捷筛选（共享 TagChip，复用标签色板）
+            if (uiState.availableTags.isNotEmpty()) {
+                LazyRow(
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(vertical = 4.dp)
+                ) {
+                    items(uiState.availableTags, key = { it.name }) { tag ->
+                        TagChip(
+                            name = tag.name,
+                            colorArgb = tag.colorArgb,
+                            selected = uiState.selectedTag == tag.name,
+                            onClick = { viewModel.selectTag(tag.name) }
+                        )
+                    }
+                }
+            }
+
             when {
                 uiState.isLoading -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -216,7 +245,10 @@ fun FoodPoolScreen(
                     }
                 }
                 uiState.items.isEmpty() -> {
-                    EmptyState(tab = uiState.selectedTab, isSearching = uiState.query.isNotBlank())
+                    EmptyState(
+                        tab = uiState.selectedTab,
+                        isSearching = uiState.query.isNotBlank() || uiState.selectedTag != null
+                    )
                 }
                 else -> {
                     LazyColumn(

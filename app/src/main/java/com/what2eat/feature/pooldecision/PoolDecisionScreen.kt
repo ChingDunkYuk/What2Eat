@@ -3,6 +3,7 @@ package com.what2eat.feature.pooldecision
 import com.what2eat.core.designsystem.animation.bouncyPress
 import com.what2eat.core.designsystem.animation.entranceBounce
 import com.what2eat.core.designsystem.animation.gentleBob
+import com.what2eat.core.designsystem.component.TagChip
 import com.what2eat.core.designsystem.icon.What2EatBackIcon
 import com.what2eat.core.designsystem.icon.What2EatIcons
 import com.what2eat.R
@@ -188,6 +189,35 @@ private fun FilterSection(
                     onClick = { viewModel.setMealMode(mode) },
                     label = { Text(mode.label) }
                 )
+            }
+            item {
+                FilterChip(
+                    selected = uiState.quickOnly,
+                    onClick = viewModel::toggleQuickOnly,
+                    label = { Text("30 分钟内快吃") }
+                )
+            }
+        }
+
+        if (uiState.availableTags.isNotEmpty()) {
+            Text(
+                text = "标签偏好（可选）",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(vertical = 4.dp)
+            ) {
+                items(uiState.availableTags, key = { it.name }) { tag ->
+                    TagChip(
+                        name = tag.name,
+                        colorArgb = tag.colorArgb,
+                        selected = tag.name in uiState.selectedTags,
+                        onClick = { viewModel.toggleTag(tag.name) }
+                    )
+                }
             }
         }
     }
@@ -518,6 +548,9 @@ private fun reasonText(reason: PoolReasonType): String = when (reason) {
     PoolReasonType.POOL_NEVER_CHOSEN -> "还没去过"
     PoolReasonType.POOL_RECENTLY_CHOSEN -> "最近刚吃过"
     PoolReasonType.POOL_WANT_TO_TRY -> "在待尝试清单里"
+    PoolReasonType.POOL_MATCH_TAG -> "符合所选标签"
+    PoolReasonType.POOL_QUICK_MEAL -> "省时快吃"
+    PoolReasonType.POOL_MATCH_BUDGET -> "符合预算"
 }
 
 private fun lastChosenText(lastChosenAt: Long?): String {

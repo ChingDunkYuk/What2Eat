@@ -5,6 +5,22 @@ What2Eat 的版本记录。格式：版本号（versionCode）｜日期｜要点
 
 ---
 
+## v1.7.0（61）｜2026-11-26
+
+### 新增
+- **吃饭池决策引擎增强（[PoolDecisionEngine.kt]）**：
+  - 支持 `includedTags` / `excludedTags` 标签约束、`maxEstimatedMinutes` 用时约束与 `maxPriceLevel` 预算约束（未填写时长的选项保留，不误伤存量数据）
+  - 双人以上采用 `min * 0.7 + avg * 0.3` 公平权重（与分类决策引擎对齐），防止单方高分掩盖另一方不喜欢
+  - 新增 `POOL_MATCH_TAG` / `POOL_QUICK_MEAL` / `POOL_MATCH_BUDGET` 推荐理由
+- **池决策页面筛选扩展**：新增「标签偏好」彩色 `TagChip` 横向筛选与「30 分钟内快吃」开关
+- **吃饭池浏览升级**：
+  - 顶部新增彩色 `TagChip` 标签快捷筛选条（纯内存过滤，复用 `observeTagColors()`）
+  - 首页「待整理」提醒点击直达吃饭池「待整理」Tab（`food_pool?tab=NEEDS_REVIEW`）
+
+### 测试
+- `PoolDecisionEngineTest` +5（想吃标签/排除标签/用时上限/预算上限/双人公平权重）
+- `FoodPoolFilterTest` +1（`matchesTag`）
+
 ## v1.6.5（60）｜2026-11-25
 
 ### 变更

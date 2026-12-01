@@ -53,7 +53,9 @@ fun What2EatNavHost(initialOptionId: String? = null) {
 
     // 判断当前是否在底部 Tab 页面上（控制底栏可见性）
     val showBottomBar = bottomNavItems.any { dest ->
-        currentDestination?.hierarchy?.any { it.route == dest.route } == true
+        currentDestination?.hierarchy?.any {
+            it.route?.substringBefore("?") == dest.route
+        } == true
     }
 
     Scaffold(
@@ -65,7 +67,7 @@ fun What2EatNavHost(initialOptionId: String? = null) {
                 ) {
                     bottomNavItems.forEach { destination ->
                         val selected = currentDestination?.hierarchy?.any {
-                            it.route == destination.route
+                            it.route?.substringBefore("?") == destination.route
                         } == true
                         NavigationBarItem(
                             selected = selected,
@@ -114,14 +116,29 @@ fun What2EatNavHost(initialOptionId: String? = null) {
                         navController.navigate(What2EatRoutes.decisionFlowRoute(startNew = false))
                     },
                     onReviewClick = {
-                        // v0.9.0：首页待整理提醒 → 直达吃饭池
-                        navController.navigate(BottomNavDestination.FoodPool.route)
+                        // v1.7.0：首页待整理提醒 → 直达吃饭池「待整理」Tab
+                        navController.navigate(What2EatRoutes.foodPoolRoute("NEEDS_REVIEW")) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                        }
                     }
                 )
             }
 
-            composable(BottomNavDestination.FoodPool.route) {
+            composable(
+                route = What2EatRoutes.FOOD_POOL_WITH_TAB,
+                arguments = listOf(
+                    navArgument("tab") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    }
+                )
+            ) { entry ->
+                val initialTab = entry.arguments?.getString("tab")?.takeIf { it.isNotBlank() }
                 FoodPoolScreen(
+                    initialTab = initialTab,
                     onAddClick = {
                         navController.navigate(What2EatRoutes.foodOptionEditRoute(optionId = null))
                     },

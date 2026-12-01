@@ -41,11 +41,15 @@ sealed class BottomNavDestination(
  * 非底部导航的额外路由。
  */
 object What2EatRoutes {
+    const val FOOD_POOL_WITH_TAB = "food_pool?tab={tab}"
     const val POOL_DECISION = "pool_decision"
     const val PREFERENCE = "preference/{personId}"
     const val DECISION_FLOW = "decision_flow?startNew={startNew}"
     const val FOOD_OPTION_EDIT = "food_pool/edit?optionId={optionId}"
     const val FOOD_OPTION_DETAIL = "food_pool/detail/{optionId}"
+
+    fun foodPoolRoute(tab: String? = null): String =
+        if (tab.isNullOrBlank()) BottomNavDestination.FoodPool.route else "food_pool?tab=$tab"
 
     fun preferenceRoute(personId: String): String = "preference/$personId"
     fun decisionFlowRoute(startNew: Boolean): String = "decision_flow?startNew=$startNew"
