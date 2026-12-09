@@ -49,6 +49,11 @@ data class FoodPoolUiState(
     /** v1.7.0：池页标签快捷筛选 */
     val availableTags: List<PoolTagChip> = emptyList(),
     val selectedTag: String? = null,
+    /** V5：每张店铺卡展示的所属列表徽章与彩色标签 */
+    val primaryBadgeByOption: Map<String, String> = emptyMap(),
+    val tagsByOption: Map<String, List<PoolTagChip>> = emptyMap(),
+    /** 全池可用总数 */
+    val totalCount: Int = 0,
     /** 全池「待整理」数量（分享收件后待确认的选项），用于 Tab 角标提醒 */
     val reviewCount: Int = 0,
     /** v1.3.0：待整理多选整理模式（仅 NEEDS_REVIEW Tab 可进入） */
@@ -157,6 +162,14 @@ class FoodPoolViewModel @Inject constructor(
                         }
                     }
 
+                val primaryBadgeByOption = collectionsByOption.mapValues { (_, set) ->
+                    set.firstOrNull()?.label ?: ""
+                }.filterValues { it.isNotEmpty() }
+
+                val chipTagsByOption = tagsMap.mapValues { (_, names) ->
+                    names.map { n -> PoolTagChip(name = n, colorArgb = tagColors[n]) }
+                }
+
                 FoodPoolUiState(
                     isLoading = false,
                     items = filtered,
@@ -165,6 +178,9 @@ class FoodPoolViewModel @Inject constructor(
                     query = query,
                     availableTags = availableTags,
                     selectedTag = effectiveTag,
+                    primaryBadgeByOption = primaryBadgeByOption,
+                    tagsByOption = chipTagsByOption,
+                    totalCount = options.count { it.importStatus != ImportStatus.NEEDS_REVIEW },
                     reviewCount = options.count { it.importStatus == ImportStatus.NEEDS_REVIEW },
                     // v1.3.0：选择态跨数据刷新保留（批量操作对失效 id 天然容忍，无需裁剪）
                     selectionMode = _uiState.value.selectionMode,

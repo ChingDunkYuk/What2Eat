@@ -1,18 +1,32 @@
 package com.what2eat.core.navigation
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -23,6 +37,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.what2eat.feature.decision.DecisionFlowScreen
+import com.what2eat.feature.fandraw.FanDrawScreen
 import com.what2eat.feature.foodpool.FoodOptionDetailScreen
 import com.what2eat.feature.foodpool.FoodOptionEditScreen
 import com.what2eat.feature.foodpool.FoodPoolScreen
@@ -59,37 +74,72 @@ fun What2EatNavHost(initialOptionId: String? = null) {
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    tonalElevation = 0.dp
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 10.dp)
                 ) {
-                    bottomNavItems.forEach { destination ->
-                        val selected = currentDestination?.hierarchy?.any {
-                            it.route?.substringBefore("?") == destination.route
-                        } == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.95f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        shadowElevation = 8.dp
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceAround,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            bottomNavItems.forEach { destination ->
+                                val selected = currentDestination?.hierarchy?.any {
+                                    it.route?.substringBefore("?") == destination.route
+                                } == true
+                                val itemColor = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
                                 }
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = destination.icon,
-                                    contentDescription = stringResource(destination.labelResId)
-                                )
-                            },
-                            label = {
-                                Text(text = stringResource(destination.labelResId))
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) {
+                                            navController.navigate(destination.route) {
+                                                popUpTo(navController.graph.findStartDestination().id) {
+                                                    saveState = true
+                                                }
+                                                launchSingleTop = true
+                                                restoreState = true
+                                            }
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = destination.icon,
+                                        contentDescription = stringResource(destination.labelResId),
+                                        tint = itemColor,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(destination.labelResId),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = itemColor
+                                    )
+                                }
                             }
-                        )
+                        }
                     }
                 }
             }
@@ -112,6 +162,9 @@ fun What2EatNavHost(initialOptionId: String? = null) {
                     onPoolDecideClick = {
                         navController.navigate(What2EatRoutes.POOL_DECISION)
                     },
+                    onFanDrawClick = {
+                        navController.navigate(What2EatRoutes.fanDrawRoute("ALL"))
+                    },
                     onContinueSessionClick = {
                         navController.navigate(What2EatRoutes.decisionFlowRoute(startNew = false))
                     },
@@ -122,6 +175,24 @@ fun What2EatNavHost(initialOptionId: String? = null) {
                                 saveState = true
                             }
                             launchSingleTop = true
+                        }
+                    },
+                    onHistoryClick = {
+                        navController.navigate(BottomNavDestination.History.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onFoodPoolClick = {
+                        navController.navigate(BottomNavDestination.FoodPool.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
                         }
                     }
                 )
@@ -200,6 +271,34 @@ fun What2EatNavHost(initialOptionId: String? = null) {
                 PoolDecisionScreen(
                     onExit = { navController.popBackStack() },
                     onGoToPool = {
+                        navController.navigate(BottomNavDestination.FoodPool.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onSwitchToFanDraw = {
+                        navController.navigate(What2EatRoutes.fanDrawRoute("POOL"))
+                    }
+                )
+            }
+
+            // ── 扇形灵签抽卡页面 ──
+
+            composable(
+                route = What2EatRoutes.FAN_DRAW,
+                arguments = listOf(
+                    navArgument("source") {
+                        type = NavType.StringType
+                        defaultValue = "ALL"
+                    }
+                )
+            ) {
+                FanDrawScreen(
+                    onExit = { navController.popBackStack() },
+                    onGoToFoodPool = {
                         navController.navigate(BottomNavDestination.FoodPool.route) {
                             popUpTo(navController.graph.findStartDestination().id) {
                                 saveState = true

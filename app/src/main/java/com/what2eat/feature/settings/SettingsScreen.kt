@@ -1,10 +1,12 @@
 package com.what2eat.feature.settings
 
-import com.what2eat.BuildConfig
-import com.what2eat.core.designsystem.icon.What2EatIcons
-
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,31 +20,36 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -52,17 +59,25 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.what2eat.BuildConfig
 import com.what2eat.R
+import com.what2eat.core.designsystem.animation.gentleBob
+import com.what2eat.core.designsystem.icon.What2EatIcons
 import com.what2eat.domain.model.AppUsageMode
 import com.what2eat.domain.model.PersonProfile
 import kotlinx.coroutines.delay
 
+private val easterEggQuotes = listOf(
+    "吃你-晴 🧡",
+    "晴话食咩就食咩 🍙",
+    "今日都要同晴好好食饭 ✨",
+    "叽里咕噜说啥呢，吃你-晴 💖"
+)
+
 /**
- * 设置页面。
- *
- * 人物档案以卡片形式展示名称、编辑入口和饮食偏好入口（含摘要）。
- * 名称编辑通过对话框完成，不再长期显示输入框和保存按钮。
+ * 设置页面（V5 视觉升级：胶囊情侣模式切换 + 纯白分组卡片 + 原版饭团仔「吃你-晴」互动彩蛋）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,7 +89,6 @@ fun SettingsScreen(
     val backupState by viewModel.backupState.collectAsStateWithLifecycle()
     val meituanLoggedIn by viewModel.meituanLoggedIn.collectAsStateWithLifecycle()
 
-    // v1.1.0：从美团登录页返回时刷新登录态显示
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -84,10 +98,8 @@ fun SettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // 编辑对话框状态
     var editingPerson by remember { mutableStateOf<PersonProfile?>(null) }
 
-    // ── v0.9.3：备份/恢复 SAF 文件选择器 ──
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri -> uri?.let(viewModel::exportTo) }
@@ -96,7 +108,6 @@ fun SettingsScreen(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let(viewModel::importFrom) }
 
-    // 操作提示短暂显示后自动消失
     LaunchedEffect(backupState.message) {
         if (backupState.message != null) {
             delay(3200L)
@@ -105,7 +116,6 @@ fun SettingsScreen(
     }
 
     when {
-        // ── 加载中 ──
         uiState.isLoading -> {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -115,7 +125,6 @@ fun SettingsScreen(
             }
         }
 
-        // ── 加载失败 ──
         uiState.hasLoadError -> {
             Column(
                 modifier = Modifier
@@ -158,7 +167,6 @@ fun SettingsScreen(
             backupState = backupState,
             onExportClick = { exportLauncher.launch(viewModel.defaultBackupFileName()) },
             onImportClick = {
-                // mime 放宽：部分文件管理器对 .json 报 octet-stream/text/plain
                 importLauncher.launch(
                     arrayOf("application/json", "application/octet-stream", "text/plain")
                 )
@@ -170,7 +178,6 @@ fun SettingsScreen(
         )
     }
 
-    // ── 名称编辑对话框 ──
     editingPerson?.let { person ->
         EditNameDialog(
             currentName = person.name,
@@ -183,7 +190,6 @@ fun SettingsScreen(
         )
     }
 
-    // ── v0.9.3：导入确认对话框（覆盖警告）──
     backupState.pendingImport?.let { pending ->
         val s = pending.summary
         AlertDialog(
@@ -215,9 +221,6 @@ fun SettingsScreen(
     }
 }
 
-/**
- * 设置页主体内容。
- */
 @Composable
 private fun SettingsContent(
     uiState: SettingsUiState,
@@ -232,113 +235,308 @@ private fun SettingsContent(
     onMeituanLogoutClick: () -> Unit,
     viewModel: SettingsViewModel
 ) {
+    var easterTapCount by remember { mutableIntStateOf(0) }
+    var showEasterBubble by remember { mutableStateOf(false) }
+
+    LaunchedEffect(easterTapCount) {
+        if (easterTapCount > 0) {
+            showEasterBubble = true
+            delay(1800L)
+            showEasterBubble = false
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         // ── 标题 ──
         Text(
             text = stringResource(R.string.settings_title),
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
         )
 
-        // ── 使用模式 ──
-        Text(
-            text = stringResource(R.string.settings_usage_mode),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = uiState.usageMode == AppUsageMode.SINGLE,
-                onClick = { viewModel.setUsageMode(AppUsageMode.SINGLE) },
-                label = { Text(stringResource(R.string.settings_mode_single)) }
-            )
-            FilterChip(
-                selected = uiState.usageMode == AppUsageMode.COUPLE,
-                onClick = { viewModel.setUsageMode(AppUsageMode.COUPLE) },
-                label = { Text(stringResource(R.string.settings_mode_couple)) }
-            )
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // ── 人物档案 ──
-        Text(
-            text = stringResource(R.string.settings_profiles),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        // 主用户档案卡片
-        uiState.primaryProfile?.let { primary ->
-            ProfileCard(
-                profile = primary,
-                preferenceSummary = uiState.primaryPreferenceSummary,
-                onEditClick = { onEditName(primary) },
-                onPreferenceClick = { onNavigateToPreference(primary.id) }
-            )
-        }
-
-        // 第二用户档案卡片（仅双人模式显示）
-        if (uiState.usageMode == AppUsageMode.COUPLE) {
-            uiState.secondaryProfile?.let { secondary ->
-                ProfileCard(
-                    profile = secondary,
-                    preferenceSummary = uiState.secondaryPreferenceSummary,
-                    onEditClick = { onEditName(secondary) },
-                    onPreferenceClick = { onNavigateToPreference(secondary.id) }
+        // ── 胶囊分段模式切换器：单人模式 | 🧡 情侣模式 ──
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(4.dp)
+            ) {
+                ModeSegmentItem(
+                    label = stringResource(R.string.settings_mode_single),
+                    selected = uiState.usageMode == AppUsageMode.SINGLE,
+                    onClick = { viewModel.setUsageMode(AppUsageMode.SINGLE) },
+                    modifier = Modifier.weight(1f)
+                )
+                ModeSegmentItem(
+                    label = "🧡 ${stringResource(R.string.settings_mode_couple)}",
+                    selected = uiState.usageMode == AppUsageMode.COUPLE,
+                    onClick = { viewModel.setUsageMode(AppUsageMode.COUPLE) },
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        // ── 情侣/个人档案与饮食偏好分组卡 ──
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = if (uiState.usageMode == AppUsageMode.COUPLE) "情侣档案与饮食偏好" else "个人档案与饮食偏好",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
 
-        // ── v1.1.0：美团登录（可选，提升店名识别）──
-        MeituanLoginSection(
-            loggedIn = meituanLoggedIn,
-            onLoginClick = onMeituanLoginClick,
-            onLogoutClick = onMeituanLogoutClick
-        )
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 2.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    uiState.primaryProfile?.let { primary ->
+                        ProfileRow(
+                            profile = primary,
+                            roleLabel = stringResource(R.string.settings_profile_primary),
+                            preferenceSummary = uiState.primaryPreferenceSummary,
+                            onEditClick = { onEditName(primary) },
+                            onPreferenceClick = { onNavigateToPreference(primary.id) }
+                        )
+                    }
 
-        Spacer(modifier = Modifier.height(24.dp))
+                    if (uiState.usageMode == AppUsageMode.COUPLE && uiState.secondaryProfile != null) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                        ProfileRow(
+                            profile = uiState.secondaryProfile,
+                            roleLabel = stringResource(R.string.settings_profile_secondary),
+                            preferenceSummary = uiState.secondaryPreferenceSummary,
+                            onEditClick = { onEditName(uiState.secondaryProfile) },
+                            onPreferenceClick = { onNavigateToPreference(uiState.secondaryProfile.id) }
+                        )
+                    }
+                }
+            }
+        }
 
-        // ── 备份与恢复（v0.9.3） ──
-        BackupSection(
-            backupState = backupState,
-            onExportClick = onExportClick,
-            onImportClick = onImportClick
-        )
+        // ── 数据资产与店名抓取分组卡 ──
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "数据资产与店名抓取",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
 
-        Spacer(modifier = Modifier.height(24.dp))
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 2.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // 备份与恢复行
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = "备份与恢复（本地 JSON）",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "全量导出 12 张表或换机恢复",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                SmallActionPill(
+                                    label = if (backupState.isWorking) "处理中…" else "导出",
+                                    isPrimary = true,
+                                    enabled = !backupState.isWorking,
+                                    onClick = onExportClick
+                                )
+                                SmallActionPill(
+                                    label = "导入",
+                                    isPrimary = false,
+                                    enabled = !backupState.isWorking,
+                                    onClick = onImportClick
+                                )
+                            }
+                        }
 
-        // ── 关于 ──
-        Text(
-            text = stringResource(R.string.settings_about),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = stringResource(R.string.settings_about_desc),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            // v0.9.0：从 BuildConfig 读取（此前双处硬编码，v0.8.9~v0.8.17 九个版本
-            // 忘记同步设置页，一直显示 0.8.8）
-            text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+                        backupState.message?.let { msg ->
+                            Text(
+                                text = msg,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (backupState.isError) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                }
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+
+                    // 美团通行证（实验性）行
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = if (meituanLoggedIn) onMeituanLogoutClick else onMeituanLoginClick)
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "美团通行证（实验性）",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (meituanLoggedIn) {
+                                    "已登录通行证 · 子域会话不互通，识别以滑块验证为主"
+                                } else {
+                                    "店名识别以滑块验证信任期为主，失败可手动输入"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = if (meituanLoggedIn) "退出 ›" else "未登录 ›",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (meituanLoggedIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        // ── 关于 & 专属彩蛋卡（必留：What2Eat - 叽里咕噜说啥呢，吃你-晴）──
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_about),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                AnimatedVisibility(
+                    visible = showEasterBubble,
+                    enter = fadeIn(),
+                    exit = fadeOut()
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                    ) {
+                        Text(
+                            text = easterEggQuotes[easterTapCount % easterEggQuotes.size],
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+
+            val auraColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable { easterTapCount++ }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawBehind {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(auraColor, Color.Transparent),
+                                    center = Offset(size.width * 0.9f, size.height * 0.25f),
+                                    radius = size.width * 0.45f
+                                ),
+                                radius = size.width * 0.45f,
+                                center = Offset(size.width * 0.9f, size.height * 0.25f)
+                            )
+                        }
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_about_desc),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "${stringResource(R.string.settings_version, BuildConfig.VERSION_NAME)} · 本地优先",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Image(
+                        painter = painterResource(R.drawable.mascot_onigiri),
+                        contentDescription = "饭团仔",
+                        modifier = Modifier
+                            .size(42.dp)
+                            .gentleBob()
+                    )
+                }
+            }
+        }
     }
 
-    // ── 主用户修复对话框（情况 B：有档案但无主用户）──
     if (uiState.needsPrimarySelection && uiState.candidatesForSelection.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = {},
@@ -363,214 +561,144 @@ private fun SettingsContent(
     }
 }
 
-/**
- * v1.1.0：美团登录区块（可选，实验性）。
- *
- * v1.2.5 自查：登录会话只落 passport 域、H5 子域会话需独立 SSO（实测子域
- * 接口仍「用户未登陆」），且 yoda 风控墙/H5guard 签名与登录态无关——
- * 对店名识别帮助有限；滑块验证人工通过才是主通道。文案不夸大。
- */
 @Composable
-private fun MeituanLoginSection(
-    loggedIn: Boolean,
-    onLoginClick: () -> Unit,
-    onLogoutClick: () -> Unit
+private fun ModeSegmentItem(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Text(
-        text = "美团登录",
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Text(
-        text = if (loggedIn) {
-            "已登录美团通行证 · 注意：子域会话不共享，对店名识别帮助有限"
-        } else {
-            "实验性：美团 H5 各子域登录会话不互通，登录对店名识别帮助有限；识别以滑块验证为主，失败可手动输入"
-        },
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    if (loggedIn) {
-        OutlinedButton(onClick = onLogoutClick, modifier = Modifier.fillMaxWidth()) {
-            Text("退出美团登录")
-        }
-    } else {
-        OutlinedButton(onClick = onLoginClick, modifier = Modifier.fillMaxWidth()) {
-            Text("登录美团（实验性）")
-        }
-    }
-}
-
-/**
- * 备份与恢复区块（v0.9.3）。
- *
- * 导出：全量数据 → SAF JSON 文件；导入：SAF 选文件 → 预览确认 → 全量替换。
- */
-@Composable
-private fun BackupSection(
-    backupState: BackupUiState,
-    onExportClick: () -> Unit,
-    onImportClick: () -> Unit
-) {
-    Text(
-        text = "备份与恢复",
-        style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Text(
-        text = "导出全部数据（吃饭池、历史、偏好、人物）为 JSON 文件；换机或重装后可从备份恢复。",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-
-    backupState.message?.let { msg ->
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = if (selected) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent,
+        shadowElevation = if (selected) 2.dp else 0.dp,
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+    ) {
         Text(
-            text = msg,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = if (backupState.isError) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.primary
-            }
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(vertical = 9.dp)
         )
     }
+}
 
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(
-            onClick = onExportClick,
-            enabled = !backupState.isWorking,
-            modifier = Modifier.weight(1f)
-        ) {
-            if (backupState.isWorking) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-            }
-            Text("导出备份")
-        }
-        OutlinedButton(
-            onClick = onImportClick,
-            enabled = !backupState.isWorking,
-            modifier = Modifier.weight(1f)
-        ) {
-            Text("导入备份")
-        }
+@Composable
+private fun SmallActionPill(
+    label: String,
+    isPrimary: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = if (isPrimary) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        border = if (isPrimary) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+        } else null,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = if (isPrimary) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+        )
     }
 }
 
-/**
- * 人物档案卡片。
- *
- * 展示：人物名称 + 编辑入口 + 饮食偏好入口（含摘要）。
- */
 @Composable
-private fun ProfileCard(
+private fun ProfileRow(
     profile: PersonProfile,
+    roleLabel: String,
     preferenceSummary: PreferenceSummary,
     onEditClick: () -> Unit,
     onPreferenceClick: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onPreferenceClick)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // ── 名称行 ──
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = profile.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                TextButton(onClick = onEditClick) {
-                    Icon(
-                        imageVector = What2EatIcons.Edit,
-                        contentDescription = null,
-                        modifier = Modifier.padding(end = 4.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_edit),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-
-            // ── 饮食偏好入口 ──
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onPreferenceClick() }
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = stringResource(R.string.settings_preference),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = buildPreferenceSummaryText(preferenceSummary),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Icon(
-                    imageVector = What2EatIcons.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                Text(
+                    text = "· $roleLabel",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "改名",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = onEditClick)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }
+
+            Text(
+                text = "编辑偏好 ›",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
         }
+
+        Text(
+            text = buildPreferenceSummaryText(preferenceSummary),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
-/**
- * 构建偏好摘要文本。
- */
 @Composable
 private fun buildPreferenceSummaryText(summary: PreferenceSummary): String {
     return if (summary.isNotSet) {
-        stringResource(R.string.pref_summary_not_set)
+        "尚未设置饮食偏好"
     } else {
-        val setPart = stringResource(R.string.pref_summary_set, summary.setCount)
+        val setPart = "已设置 ${summary.setCount} 项"
         val excludedPart = if (summary.excludedCount > 0) {
-            " · " + stringResource(R.string.pref_summary_excluded, summary.excludedCount)
+            " · 长期唔食 ${summary.excludedCount} 项"
         } else {
-            " · " + stringResource(R.string.pref_summary_none_excluded)
+            " · 暂无长期排除"
         }
         setPart + excludedPart
     }
 }
 
-/**
- * 名称编辑对话框。
- *
- * 规则：
- * - 名称不能为空
- * - 自动去除首尾空格
- * - 长度限制 1-20 字符
- * - 名称没有变化时保存按钮禁用
- * - 保存成功后自动关闭
- * - 保存失败时保留编辑内容并显示错误
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditNameDialog(

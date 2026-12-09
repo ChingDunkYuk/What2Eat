@@ -8,13 +8,13 @@
     <string name="nav_settings">设置</string>
 
     <!-- Home -->
-    <string name="home_greeting">你好，%1$s</string>
-    <string name="home_greeting_default">你好</string>
-    <string name="home_subtitle">今晚想吃点什么？</string>
+    <string name="home_greeting">今晚食咩好？</string>
+    <string name="home_greeting_default">今晚食咩好？</string>
+    <string name="home_subtitle">唔使头痕，交俾饭团仔同你哋拿主意啦～</string>
     <string name="home_entry_decide_first">先决定吃什么</string>
-    <string name="home_entry_decide_first_desc">从口味和状态开始，找到共同选择</string>
-    <string name="home_entry_pool">从我的吃饭池决定</string>
-    <string name="home_entry_pool_desc">从收藏的餐厅和选项中选一个</string>
+    <string name="home_entry_decide_first_desc">各自盲选想食同唔食，自动算出两人都啱心水嘅品类</string>
+    <string name="home_entry_pool">吃饭池抽签</string>
+    <string name="home_entry_pool_desc">从私藏铺头里抽一间</string>
 
     <!-- Onboarding -->
     <string name="onboarding_name_label">你的名字</string>
@@ -43,8 +43,8 @@
 
     <!-- Settings: Usage Mode -->
     <string name="settings_usage_mode">使用模式</string>
-    <string name="settings_mode_single">一个人使用</string>
-    <string name="settings_mode_couple">两个人一起使用</string>
+    <string name="settings_mode_single">单人模式</string>
+    <string name="settings_mode_couple">情侣模式</string>
 
     <!-- Settings: Profiles -->
     <string name="settings_profiles">人物档案</string>

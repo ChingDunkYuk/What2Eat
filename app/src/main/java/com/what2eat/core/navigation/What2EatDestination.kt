@@ -43,6 +43,7 @@ sealed class BottomNavDestination(
 object What2EatRoutes {
     const val FOOD_POOL_WITH_TAB = "food_pool?tab={tab}"
     const val POOL_DECISION = "pool_decision"
+    const val FAN_DRAW = "fan_draw?source={source}"
     const val PREFERENCE = "preference/{personId}"
     const val DECISION_FLOW = "decision_flow?startNew={startNew}"
     const val FOOD_OPTION_EDIT = "food_pool/edit?optionId={optionId}"
@@ -51,6 +52,7 @@ object What2EatRoutes {
     fun foodPoolRoute(tab: String? = null): String =
         if (tab.isNullOrBlank()) BottomNavDestination.FoodPool.route else "food_pool?tab=$tab"
 
+    fun fanDrawRoute(source: String = "ALL"): String = "fan_draw?source=$source"
     fun preferenceRoute(personId: String): String = "preference/$personId"
     fun decisionFlowRoute(startNew: Boolean): String = "decision_flow?startNew=$startNew"
     fun foodOptionEditRoute(optionId: String?): String =

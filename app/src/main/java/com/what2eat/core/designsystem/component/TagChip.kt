@@ -37,21 +37,27 @@ fun TagChip(
     selected: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
-    val tagColor = colorArgb?.let { Color(it) }
-    val container = if (tagColor != null) {
-        tagColor.copy(alpha = 0.14f)
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant
+    val dotColor = colorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
+    val isInteractive = onClick != null
+
+    val container = when {
+        selected -> MaterialTheme.colorScheme.primaryContainer
+        isInteractive -> MaterialTheme.colorScheme.surfaceContainerLowest
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val contentColor = when {
+        selected -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
     }
     val border = when {
-        selected && tagColor != null -> BorderStroke(1.5.dp, tagColor)
-        selected -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+        selected -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+        isInteractive -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         else -> null
     }
 
     Surface(
         modifier = modifier.then(
-            if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+            if (onClick != null) Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onClick) else Modifier
         ),
         shape = RoundedCornerShape(50),
         color = container,
@@ -59,21 +65,22 @@ fun TagChip(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            modifier = Modifier.padding(
+                horizontal = if (isInteractive) 11.dp else 9.dp,
+                vertical = if (isInteractive) 6.dp else 4.dp
+            )
         ) {
-            if (tagColor != null) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(tagColor)
-                )
-            }
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
             Text(
                 text = name,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = if (tagColor != null) Modifier.padding(start = 6.dp) else Modifier
+                color = contentColor,
+                modifier = Modifier.padding(start = 6.dp)
             )
         }
     }

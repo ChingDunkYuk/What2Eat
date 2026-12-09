@@ -20,55 +20,87 @@ object CategoryRules {
     private val hotpotIds = setOf(
         "category_hotpot", "category_hotpot_chaoshan_beef", "category_hotpot_sichuan",
         "category_hotpot_coconut_chicken", "category_hotpot_pork_stomach", "category_hotpot_skewer",
-        "category_hotpot_grilled_fish", "category_hotpot_sauerkraut_fish", "category_home_hotpot"
+        "category_hotpot_grilled_fish", "category_hotpot_sauerkraut_fish", "category_home_hotpot",
+        "category_hotpot_sauna_chicken", "category_hotpot_canton", "category_hotpot_chicken_pot",
+        "category_hotpot_beef_offal", "category_hotpot_frog_fish", "category_japanese_sukiyaki",
+        "category_korean_army_stew"
     )
 
-    private val bbqIds = setOf("category_bbq", "category_bbq_grilled_meat", "category_bbq_grill")
+    private val bbqIds = setOf(
+        "category_bbq", "category_bbq_grilled_meat", "category_bbq_grill",
+        "category_bbq_yakitori", "category_bbq_korean", "category_bbq_crayfish",
+        "category_bbq_marinated_seafood"
+    )
 
-    private val japaneseIds = setOf("category_japanese", "category_japanese_sushi")
+    private val japaneseIds = setOf(
+        "category_japanese", "category_japanese_sushi", "category_bbq_yakitori",
+        "category_japanese_sukiyaki", "category_japanese_curry", "category_japanese_unagi"
+    )
 
     private val noodleIds = setOf(
         "category_noodle_wonton", "category_noodle_beef", "category_noodle_japanese_ramen",
         "category_noodle_luosi", "category_noodle_guilin", "category_noodle_malatang",
-        "category_home_cooked_noodles"
+        "category_home_cooked_noodles", "category_noodle_brisket", "category_noodle_chongqing",
+        "category_noodle_reganmian", "category_noodle_zhajiang", "category_noodle_sour_spicy",
+        "category_vietnamese"
     )
 
     private val fastFoodIds = setOf(
         "category_fast_food_hamburger", "category_fast_food_fried_chicken",
         "category_fast_food_shaxian", "category_fast_food_convenience_store",
-        "category_rice_claypot", "category_rice_fried"
+        "category_rice_claypot", "category_rice_fried", "category_rice_pork_trotter",
+        "category_rice_poached_chicken", "category_rice_braised_chicken",
+        "category_rice_braised_pork", "category_fast_food_mala_pot",
+        "category_rice_roll_soup"
     )
 
     private val regularMealIds = setOf(
-        "category_cantonese", "category_chaoshan", "category_sichuan", "category_hunan",
-        "category_northeast", "category_hakka", "category_hk_style", "category_stir_fry",
-        "category_roast_meat", "category_japanese", "category_japanese_sushi", "category_korean",
-        "category_thai", "category_vietnamese", "category_western_steak", "category_western_pasta",
-        "category_western_pizza"
+        "category_cantonese", "category_dim_sum", "category_chaoshan", "category_shunde",
+        "category_sichuan", "category_hunan", "category_northeast", "category_hakka",
+        "category_hk_style", "category_stir_fry", "category_roast_meat",
+        "category_seafood_congee", "category_pork_offal_congee", "category_canton_soup",
+        "category_japanese", "category_japanese_sushi", "category_japanese_sukiyaki",
+        "category_japanese_curry", "category_japanese_unagi", "category_korean",
+        "category_korean_army_stew", "category_thai", "category_vietnamese",
+        "category_asian_bak_kut_teh", "category_western_steak", "category_western_pasta",
+        "category_western_pizza", "category_western_taco", "category_western_brunch",
+        "category_western_baked_rice"
     )
 
     private val heavyIds = setOf(
         "category_sichuan", "category_hunan", "category_northeast", "category_noodle_malatang",
         "category_noodle_luosi", "category_hotpot_grilled_fish", "category_hotpot_sauerkraut_fish",
-        "category_hotpot_sichuan", "category_bbq_grill", "category_fast_food_fried_chicken"
+        "category_hotpot_sichuan", "category_bbq_grill", "category_fast_food_fried_chicken",
+        "category_hotpot_chicken_pot", "category_hotpot_frog_fish", "category_fast_food_mala_pot",
+        "category_bbq_crayfish", "category_bbq_marinated_seafood", "category_noodle_chongqing",
+        "category_noodle_sour_spicy"
     )
 
     private val lightIds = setOf(
-        "category_light_meal_salad", "category_home_clear_fridge",
-        "category_noodle_guilin", "category_vietnamese"
+        "category_light_meal_salad", "category_light_meal_poke", "category_light_meal_bagel",
+        "category_home_clear_fridge", "category_noodle_guilin", "category_vietnamese",
+        "category_rice_roll_soup", "category_seafood_congee", "category_pork_offal_congee",
+        "category_canton_soup"
     )
 
     private val meatIds = setOf(
-        "category_bbq_grilled_meat", "category_bbq_grill", "category_western_steak",
-        "category_hotpot_chaoshan_beef", "category_hotpot_sichuan", "category_hotpot_grilled_fish",
-        "category_hotpot_sauerkraut_fish", "category_roast_meat", "category_rice_claypot",
+        "category_bbq_grilled_meat", "category_bbq_grill", "category_bbq_yakitori",
+        "category_bbq_korean", "category_western_steak", "category_hotpot_chaoshan_beef",
+        "category_hotpot_sichuan", "category_hotpot_grilled_fish", "category_hotpot_sauerkraut_fish",
+        "category_hotpot_sauna_chicken", "category_hotpot_chicken_pot", "category_hotpot_beef_offal",
+        "category_roast_meat", "category_rice_claypot", "category_rice_pork_trotter",
+        "category_rice_poached_chicken", "category_rice_braised_chicken", "category_rice_braised_pork",
         "category_fast_food_hamburger", "category_northeast", "category_hotpot_pork_stomach"
     )
 
     private val smallPortionIds = setOf(
-        "category_light_meal_salad", "category_fast_food_convenience_store",
-        "category_fast_food_shaxian", "category_noodle_wonton", "category_home_cooked_noodles",
-        "category_home_clear_fridge", "category_noodle_guilin"
+        "category_light_meal_salad", "category_light_meal_poke", "category_light_meal_bagel",
+        "category_fast_food_convenience_store", "category_fast_food_shaxian",
+        "category_noodle_wonton", "category_home_cooked_noodles", "category_home_clear_fridge",
+        "category_noodle_guilin", "category_rice_roll_soup", "category_dessert_tongsui",
+        "category_dessert_double_skin_milk", "category_dessert_taro_ball",
+        "category_snack_takoyaki", "category_snack_grilled_cold_noodle",
+        "category_drink_lemon_tea", "category_dessert_cake"
     )
 
     private val heavyMealIds = hotpotIds + bbqIds + setOf(
@@ -76,14 +108,23 @@ object CategoryRules {
     )
 
     private val dateFriendlyIds = setOf(
-        "category_japanese", "category_japanese_sushi", "category_western_steak",
-        "category_western_pasta", "category_western_pizza", "category_hk_style",
-        "category_cantonese", "category_chaoshan", "category_thai", "category_vietnamese",
-        "category_korean", "category_dessert_drinks"
+        "category_japanese", "category_japanese_sushi", "category_japanese_sukiyaki",
+        "category_japanese_unagi", "category_bbq_yakitori", "category_bbq_korean",
+        "category_western_steak", "category_western_pasta", "category_western_pizza",
+        "category_western_brunch", "category_western_taco", "category_hk_style",
+        "category_dim_sum", "category_cantonese", "category_chaoshan", "category_shunde",
+        "category_thai", "category_vietnamese", "category_korean",
+        "category_dessert_drinks", "category_dessert_cake", "category_dessert_tongsui"
+    )
+
+    private val sweetIds = setOf(
+        "category_dessert_drinks", "category_dessert_tongsui", "category_dessert_double_skin_milk",
+        "category_dessert_taro_ball", "category_drink_lemon_tea", "category_dessert_cake"
     )
 
     private val hotIds = hotpotIds + noodleIds + bbqIds + setOf(
         "category_stir_fry", "category_roast_meat", "category_rice_claypot",
+        "category_seafood_congee", "category_pork_offal_congee", "category_canton_soup",
         "category_home_stir_fry", "category_home_hotpot"
     )
 
@@ -96,14 +137,23 @@ object CategoryRules {
         "category_fast_food_convenience_store", "category_fast_food_shaxian",
         "category_home_cooked_noodles", "category_home_clear_fridge", "category_home_frozen",
         "category_home_stir_fry", "category_fast_food_fried_chicken", "category_noodle_luosi",
-        "category_noodle_guilin", "category_noodle_wonton", "category_noodle_beef",
-        "category_noodle_malatang", "category_hotpot_skewer"
+        "category_noodle_guilin", "category_noodle_wonton", "category_noodle_brisket",
+        "category_noodle_beef", "category_noodle_chongqing", "category_noodle_reganmian",
+        "category_noodle_zhajiang", "category_noodle_sour_spicy", "category_noodle_malatang",
+        "category_hotpot_skewer", "category_rice_pork_trotter", "category_rice_poached_chicken",
+        "category_rice_braised_chicken", "category_rice_braised_pork", "category_rice_fried",
+        "category_rice_roll_soup", "category_pork_offal_congee", "category_dessert_tongsui",
+        "category_dessert_double_skin_milk", "category_dessert_taro_ball",
+        "category_drink_lemon_tea", "category_snack_grilled_cold_noodle", "category_snack_takoyaki"
     )
 
     private val highPriceIds = setOf(
-        "category_japanese", "category_japanese_sushi", "category_western_steak",
-        "category_bbq_grilled_meat", "category_hotpot_chaoshan_beef", "category_hotpot_coconut_chicken",
-        "category_hotpot_pork_stomach", "category_hk_style"
+        "category_japanese", "category_japanese_sushi", "category_japanese_sukiyaki",
+        "category_japanese_unagi", "category_bbq_yakitori", "category_bbq_korean",
+        "category_western_steak", "category_bbq_grilled_meat", "category_bbq_crayfish",
+        "category_bbq_marinated_seafood", "category_hotpot_chaoshan_beef",
+        "category_hotpot_coconut_chicken", "category_hotpot_pork_stomach",
+        "category_hotpot_sauna_chicken", "category_hotpot_frog_fish", "category_hk_style"
     )
 
     /**
@@ -126,7 +176,7 @@ object CategoryRules {
         if (categoryId in smallPortionIds) attrs += CategoryAttribute.SMALL_PORTION
         if (categoryId in heavyMealIds) attrs += CategoryAttribute.HEAVY_MEAL
         if (categoryId in dateFriendlyIds) attrs += CategoryAttribute.DATE_FRIENDLY
-        if (categoryId == "category_dessert_drinks") attrs += CategoryAttribute.SWEET
+        if (categoryId in sweetIds) attrs += CategoryAttribute.SWEET
 
         val mealModes = if (categoryId in homeCookIds) {
             setOf(MealMode.COOK_HOME)
