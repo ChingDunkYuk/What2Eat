@@ -115,6 +115,8 @@ class FanDrawViewModel @Inject constructor(
 
                 val signLabels = computeSignLabels()
                 val validSavedPool = buildValidSavedPool()
+                val customDishes = buildCustomDishes()
+                val mergedCount = FanDrawCatalog.allDishes.size + customDishes.size
 
                 if (!hasInitialDealt) {
                     hasInitialDealt = true
@@ -128,11 +130,20 @@ class FanDrawViewModel @Inject constructor(
                         savedPoolSize = validSavedPool.size
                     )
                 } else {
-                    // 仅刷新人数/署名与池子计数，不打断用户正在抽的牌面
+                    // 仅刷新人数/署名、自定义菜色与池子计数，不打断用户正在抽的牌面
+                    val current = _uiState.value
+                    val updatedActiveCount = if (current.source == FanDrawSource.FOOD_POOL) {
+                        validSavedPool.size
+                    } else {
+                        filteredDishesFor(current.selectedCuisine).size
+                    }
                     _uiState.update {
                         it.copy(
                             isLoading = false,
+                            totalCatalogCount = mergedCount,
+                            activePoolCount = updatedActiveCount,
                             savedPoolCount = validSavedPool.size,
+                            customDishes = customDishes,
                             coupleSignSubtitle = signLabels.first,
                             participantLabel = signLabels.second
                         )
@@ -269,12 +280,7 @@ class FanDrawViewModel @Inject constructor(
             }
             pool.size to picked
         } else {
-            val rawGroup = FanDrawCatalog.dishesForGroup(cuisine)
-            val filtered = rawGroup.filter { dish ->
-                val dbCat = categoriesById[dish.categoryId]
-                val catEnabled = dbCat?.enabled ?: true
-                catEnabled && dish.categoryId !in hardExcludedCategoryIds
-            }.ifEmpty { rawGroup }
+            val filtered = filteredDishesFor(cuisine)
 
             val pickedDishes = weightedSampleWithoutReplacement(filtered, MAX_FAN_CARDS) { dish ->
                 likedCategoryBoost[dish.categoryId] ?: 1.0
@@ -294,9 +300,11 @@ class FanDrawViewModel @Inject constructor(
             filtered.size to items
         }
 
+        val customDishes = buildCustomDishes()
+        val totalCatalogCount = FanDrawCatalog.allDishes.size + customDishes.size
         val countWord = chineseCountWord(dealtDeck.size)
         val idleLine = if (dealtDeck.isEmpty()) {
-            "「吃饭池仲未有私藏铺头喎～不如先切去 72 款菜色抽一签？」"
+            "「吃饭池仲未有私藏铺头喎～不如先切去 $totalCatalogCount 款菜色抽一签？」"
         } else {
             "「${countWord}张灵签洗好晒，凭第一眼缘分抽一张！」"
         }
@@ -306,9 +314,10 @@ class FanDrawViewModel @Inject constructor(
                 isLoading = false,
                 source = source,
                 selectedCuisine = cuisine,
-                totalCatalogCount = FanDrawCatalog.allDishes.size,
+                totalCatalogCount = totalCatalogCount,
                 activePoolCount = poolCount,
                 savedPoolCount = savedPoolSize,
+                customDishes = customDishes,
                 deck = dealtDeck,
                 dealId = prev.dealId + 1,
                 selectedIndex = null,
@@ -322,6 +331,31 @@ class FanDrawViewModel @Inject constructor(
                 showMoreSearchSheet = false
             )
         }
+    }
+
+    private fun buildCustomDishes(): List<FanCatalogDish> {
+        return categoriesById.values
+            .filter { !it.isSystemPreset && it.parentId != null && it.enabled && it.id !in FanDrawCatalog.allDishIds }
+            .sortedByDescending { it.createdAt }
+            .map { cat ->
+                FanCatalogDish(
+                    categoryId = cat.id,
+                    name = cat.name,
+                    group = FanCuisineGroup.fromCustomCategoryId(cat.id, cat.parentId),
+                    highlightTag = "自加私房菜",
+                    isCustom = true
+                )
+            }
+    }
+
+    private fun filteredDishesFor(cuisine: FanCuisineGroup): List<FanCatalogDish> {
+        val merged = FanDrawCatalog.allDishes + buildCustomDishes()
+        val rawGroup = if (cuisine == FanCuisineGroup.ALL) merged else merged.filter { it.group == cuisine }
+        return rawGroup.filter { dish ->
+            val dbCat = categoriesById[dish.categoryId]
+            val catEnabled = dbCat?.enabled ?: true
+            catEnabled && dish.categoryId !in hardExcludedCategoryIds
+        }.ifEmpty { rawGroup }
     }
 
     private fun formatOptionBadge(option: SavedOption): String {
@@ -507,6 +541,76 @@ class FanDrawViewModel @Inject constructor(
 
     fun hideMoreSearchSheet() {
         _uiState.update { it.copy(showMoreSearchSheet = false) }
+    }
+
+    // ── 自定义加菜与管理（无需改库，直接写入 food_category 并自动参与备份/历史）──
+
+    fun openAddDishDialog() {
+        _uiState.update { it.copy(showAddDishDialog = true, addDishError = null) }
+    }
+
+    fun dismissAddDishDialog() {
+        _uiState.update { it.copy(showAddDishDialog = false, addDishError = null) }
+    }
+
+    fun clearAddDishError() {
+        if (_uiState.value.addDishError != null) {
+            _uiState.update { it.copy(addDishError = null) }
+        }
+    }
+
+    fun addCustomDish(rawName: String, group: FanCuisineGroup) {
+        val name = rawName.trim()
+        if (name.isEmpty()) {
+            _uiState.update { it.copy(addDishError = "先输入你想加嘅菜名呀～") }
+            return
+        }
+        if (name.length > 18) {
+            _uiState.update { it.copy(addDishError = "菜名最多 18 个字～") }
+            return
+        }
+        val targetGroup = if (group == FanCuisineGroup.ALL) FanCuisineGroup.CANTON else group
+        val existsInBuiltIn = FanDrawCatalog.allDishes.any { it.name.equals(name, ignoreCase = true) }
+        val existsInCustom = buildCustomDishes().any { it.name.equals(name, ignoreCase = true) }
+        if (existsInBuiltIn || existsInCustom) {
+            _uiState.update { it.copy(addDishError = "呢款菜色已经喺菜谱入面啦～") }
+            return
+        }
+
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val id = "${FanCuisineGroup.CUSTOM_ID_PREFIX}${targetGroup.name.lowercase()}_${UUID.randomUUID().toString().take(8)}"
+            foodCategoryRepository.upsert(
+                FoodCategory(
+                    id = id,
+                    name = name,
+                    parentId = targetGroup.defaultRootCategoryId,
+                    sortOrder = 10_000 + (now % 100_000).toInt(),
+                    enabled = true,
+                    isSystemPreset = false,
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+            _uiState.update {
+                it.copy(
+                    showAddDishDialog = false,
+                    addDishError = null,
+                    feedbackMessage = "已加入「$name」到【${targetGroup.label}】灵签池"
+                )
+            }
+        }
+    }
+
+    /** 软停用自定义菜色，既从抽签池移除又保留历史记录名称引用 */
+    fun removeCustomDish(categoryId: String) {
+        val name = categoriesById[categoryId]?.name
+        viewModelScope.launch {
+            foodCategoryRepository.setEnabled(categoryId, false)
+            _uiState.update {
+                it.copy(feedbackMessage = name?.let { n -> "已移除「$n」" } ?: "已移除自定义菜色")
+            }
+        }
     }
 
     fun consumeFeedbackMessage() {

@@ -23,18 +23,22 @@ object CategoryRules {
         "category_hotpot_grilled_fish", "category_hotpot_sauerkraut_fish", "category_home_hotpot",
         "category_hotpot_sauna_chicken", "category_hotpot_canton", "category_hotpot_chicken_pot",
         "category_hotpot_beef_offal", "category_hotpot_frog_fish", "category_japanese_sukiyaki",
-        "category_korean_army_stew"
+        "category_korean_army_stew", "category_hotpot_congee_base", "category_hotpot_fish_maw_chicken",
+        "category_hotpot_guizhou_beef", "category_hotpot_copper_lamb", "category_hotpot_lamb_spine",
+        "category_hotpot_simmer_pot", "category_hotpot_tomato_beef", "category_hotpot_tomyum"
     )
 
     private val bbqIds = setOf(
         "category_bbq", "category_bbq_grilled_meat", "category_bbq_grill",
         "category_bbq_yakitori", "category_bbq_korean", "category_bbq_crayfish",
-        "category_bbq_marinated_seafood"
+        "category_bbq_marinated_seafood", "category_bbq_teppanyaki", "category_bbq_fried_skewers"
     )
 
     private val japaneseIds = setOf(
         "category_japanese", "category_japanese_sushi", "category_bbq_yakitori",
-        "category_japanese_sukiyaki", "category_japanese_curry", "category_japanese_unagi"
+        "category_japanese_sukiyaki", "category_japanese_curry", "category_japanese_unagi",
+        "category_japanese_tonkatsu", "category_japanese_tempura", "category_japanese_okonomiyaki",
+        "category_bbq_teppanyaki"
     )
 
     private val noodleIds = setOf(
@@ -42,7 +46,9 @@ object CategoryRules {
         "category_noodle_luosi", "category_noodle_guilin", "category_noodle_malatang",
         "category_home_cooked_noodles", "category_noodle_brisket", "category_noodle_chongqing",
         "category_noodle_reganmian", "category_noodle_zhajiang", "category_noodle_sour_spicy",
-        "category_vietnamese"
+        "category_vietnamese", "category_noodle_crossing_bridge", "category_noodle_intestine",
+        "category_noodle_oil_splashed", "category_noodle_knife_cut", "category_noodle_stir_hofun",
+        "category_noodle_malaban", "category_canton_beef_hofun"
     )
 
     private val fastFoodIds = setOf(
@@ -51,7 +57,10 @@ object CategoryRules {
         "category_rice_claypot", "category_rice_fried", "category_rice_pork_trotter",
         "category_rice_poached_chicken", "category_rice_braised_chicken",
         "category_rice_braised_pork", "category_fast_food_mala_pot",
-        "category_rice_roll_soup"
+        "category_rice_roll_soup", "category_canton_shrimp_egg_rice",
+        "category_canton_soy_chicken_rice", "category_snack_dumpling",
+        "category_snack_shengjian", "category_snack_xiaolongbao", "category_snack_wonton",
+        "category_snack_roujiamo_liangpi", "category_snack_jianbing"
     )
 
     private val regularMealIds = setOf(
@@ -59,12 +68,20 @@ object CategoryRules {
         "category_sichuan", "category_hunan", "category_northeast", "category_hakka",
         "category_hk_style", "category_stir_fry", "category_roast_meat",
         "category_seafood_congee", "category_pork_offal_congee", "category_canton_soup",
+        "category_canton_zhezhe", "category_canton_boat_congee", "category_canton_salt_baked_chicken",
+        "category_sichuan_boiled_pork", "category_sichuan_maoxuewang", "category_hunan_chili_pork",
+        "category_hunan_fish_head", "category_northeast_guobaorou", "category_jiangxi_stir_fry",
+        "category_yunnan_cuisine", "category_guizhou_sour_fish", "category_xinjiang_dapanji",
+        "category_jiangzhe_cuisine", "category_northwest_cuisine", "category_beijing_roast_duck",
         "category_japanese", "category_japanese_sushi", "category_japanese_sukiyaki",
-        "category_japanese_curry", "category_japanese_unagi", "category_korean",
-        "category_korean_army_stew", "category_thai", "category_vietnamese",
-        "category_asian_bak_kut_teh", "category_western_steak", "category_western_pasta",
-        "category_western_pizza", "category_western_taco", "category_western_brunch",
-        "category_western_baked_rice"
+        "category_japanese_curry", "category_japanese_unagi", "category_japanese_tonkatsu",
+        "category_japanese_tempura", "category_japanese_okonomiyaki", "category_korean",
+        "category_korean_army_stew", "category_korean_bibimbap", "category_korean_kimchi_stew",
+        "category_thai", "category_thai_pad_kra_pao", "category_vietnamese",
+        "category_asian_bak_kut_teh", "category_asian_hainan_chicken", "category_asian_laksa",
+        "category_western_steak", "category_western_pasta", "category_western_pizza",
+        "category_western_taco", "category_western_brunch", "category_western_baked_rice",
+        "category_western_fish_chips", "category_western_lasagna", "category_western_roast_chicken"
     )
 
     private val heavyIds = setOf(
@@ -73,59 +90,84 @@ object CategoryRules {
         "category_hotpot_sichuan", "category_bbq_grill", "category_fast_food_fried_chicken",
         "category_hotpot_chicken_pot", "category_hotpot_frog_fish", "category_fast_food_mala_pot",
         "category_bbq_crayfish", "category_bbq_marinated_seafood", "category_noodle_chongqing",
-        "category_noodle_sour_spicy"
+        "category_noodle_sour_spicy", "category_sichuan_boiled_pork", "category_sichuan_maoxuewang",
+        "category_hunan_chili_pork", "category_hunan_fish_head", "category_jiangxi_stir_fry",
+        "category_hotpot_guizhou_beef", "category_hotpot_tomyum", "category_noodle_intestine",
+        "category_noodle_malaban", "category_snack_boboji", "category_bbq_fried_skewers"
     )
 
     private val lightIds = setOf(
         "category_light_meal_salad", "category_light_meal_poke", "category_light_meal_bagel",
+        "category_light_meal_panini", "category_light_meal_yogurt_bowl", "category_light_meal_croissant",
         "category_home_clear_fridge", "category_noodle_guilin", "category_vietnamese",
         "category_rice_roll_soup", "category_seafood_congee", "category_pork_offal_congee",
-        "category_canton_soup"
+        "category_canton_soup", "category_canton_boat_congee", "category_hotpot_congee_base",
+        "category_hotpot_fish_maw_chicken", "category_snack_wonton", "category_snack_oden"
     )
 
     private val meatIds = setOf(
         "category_bbq_grilled_meat", "category_bbq_grill", "category_bbq_yakitori",
-        "category_bbq_korean", "category_western_steak", "category_hotpot_chaoshan_beef",
-        "category_hotpot_sichuan", "category_hotpot_grilled_fish", "category_hotpot_sauerkraut_fish",
-        "category_hotpot_sauna_chicken", "category_hotpot_chicken_pot", "category_hotpot_beef_offal",
+        "category_bbq_korean", "category_western_steak", "category_western_roast_chicken",
+        "category_hotpot_chaoshan_beef", "category_hotpot_sichuan", "category_hotpot_grilled_fish",
+        "category_hotpot_sauerkraut_fish", "category_hotpot_sauna_chicken", "category_hotpot_chicken_pot",
+        "category_hotpot_beef_offal", "category_hotpot_copper_lamb", "category_hotpot_lamb_spine",
         "category_roast_meat", "category_rice_claypot", "category_rice_pork_trotter",
         "category_rice_poached_chicken", "category_rice_braised_chicken", "category_rice_braised_pork",
+        "category_canton_salt_baked_chicken", "category_canton_soy_chicken_rice",
+        "category_sichuan_boiled_pork", "category_hunan_chili_pork", "category_northeast_guobaorou",
+        "category_xinjiang_dapanji", "category_beijing_roast_duck", "category_japanese_tonkatsu",
         "category_fast_food_hamburger", "category_northeast", "category_hotpot_pork_stomach"
     )
 
     private val smallPortionIds = setOf(
         "category_light_meal_salad", "category_light_meal_poke", "category_light_meal_bagel",
+        "category_light_meal_panini", "category_light_meal_yogurt_bowl", "category_light_meal_croissant",
         "category_fast_food_convenience_store", "category_fast_food_shaxian",
         "category_noodle_wonton", "category_home_cooked_noodles", "category_home_clear_fridge",
         "category_noodle_guilin", "category_rice_roll_soup", "category_dessert_tongsui",
         "category_dessert_double_skin_milk", "category_dessert_taro_ball",
+        "category_dessert_mango_pomelo", "category_dessert_ginger_milk",
+        "category_dessert_ice_jelly", "category_dessert_souffle",
         "category_snack_takoyaki", "category_snack_grilled_cold_noodle",
+        "category_snack_shengjian", "category_snack_xiaolongbao", "category_snack_wonton",
+        "category_snack_jianbing", "category_snack_stinky_tofu", "category_snack_shaopi",
+        "category_snack_oden", "category_snack_night_soymilk", "category_snack_egg_waffle",
         "category_drink_lemon_tea", "category_dessert_cake"
     )
 
     private val heavyMealIds = hotpotIds + bbqIds + setOf(
-        "category_sichuan", "category_hunan", "category_northeast", "category_roast_meat"
+        "category_sichuan", "category_hunan", "category_northeast", "category_roast_meat",
+        "category_beijing_roast_duck", "category_xinjiang_dapanji", "category_sichuan_maoxuewang"
     )
 
     private val dateFriendlyIds = setOf(
         "category_japanese", "category_japanese_sushi", "category_japanese_sukiyaki",
-        "category_japanese_unagi", "category_bbq_yakitori", "category_bbq_korean",
+        "category_japanese_unagi", "category_japanese_tonkatsu", "category_japanese_tempura",
+        "category_bbq_yakitori", "category_bbq_korean", "category_bbq_teppanyaki",
         "category_western_steak", "category_western_pasta", "category_western_pizza",
-        "category_western_brunch", "category_western_taco", "category_hk_style",
-        "category_dim_sum", "category_cantonese", "category_chaoshan", "category_shunde",
-        "category_thai", "category_vietnamese", "category_korean",
-        "category_dessert_drinks", "category_dessert_cake", "category_dessert_tongsui"
+        "category_western_brunch", "category_western_taco", "category_western_lasagna",
+        "category_hk_style", "category_dim_sum", "category_cantonese", "category_chaoshan",
+        "category_shunde", "category_canton_zhezhe", "category_yunnan_cuisine",
+        "category_jiangzhe_cuisine", "category_beijing_roast_duck", "category_hotpot_fish_maw_chicken",
+        "category_thai", "category_vietnamese", "category_korean", "category_asian_laksa",
+        "category_dessert_drinks", "category_dessert_cake", "category_dessert_tongsui",
+        "category_dessert_souffle", "category_dessert_mango_pomelo"
     )
 
     private val sweetIds = setOf(
         "category_dessert_drinks", "category_dessert_tongsui", "category_dessert_double_skin_milk",
-        "category_dessert_taro_ball", "category_drink_lemon_tea", "category_dessert_cake"
+        "category_dessert_taro_ball", "category_dessert_mango_pomelo", "category_dessert_ginger_milk",
+        "category_dessert_ice_jelly", "category_dessert_souffle", "category_snack_egg_waffle",
+        "category_drink_lemon_tea", "category_dessert_cake"
     )
 
     private val hotIds = hotpotIds + noodleIds + bbqIds + setOf(
         "category_stir_fry", "category_roast_meat", "category_rice_claypot",
         "category_seafood_congee", "category_pork_offal_congee", "category_canton_soup",
-        "category_home_stir_fry", "category_home_hotpot"
+        "category_canton_boat_congee", "category_canton_zhezhe", "category_snack_dumpling",
+        "category_snack_shengjian", "category_snack_xiaolongbao", "category_snack_wonton",
+        "category_snack_oden", "category_korean_kimchi_stew", "category_home_stir_fry",
+        "category_home_hotpot"
     )
 
     private val homeCookIds = setOf(
@@ -140,20 +182,30 @@ object CategoryRules {
         "category_noodle_guilin", "category_noodle_wonton", "category_noodle_brisket",
         "category_noodle_beef", "category_noodle_chongqing", "category_noodle_reganmian",
         "category_noodle_zhajiang", "category_noodle_sour_spicy", "category_noodle_malatang",
+        "category_noodle_crossing_bridge", "category_noodle_intestine", "category_noodle_oil_splashed",
+        "category_noodle_knife_cut", "category_noodle_stir_hofun", "category_noodle_malaban",
         "category_hotpot_skewer", "category_rice_pork_trotter", "category_rice_poached_chicken",
         "category_rice_braised_chicken", "category_rice_braised_pork", "category_rice_fried",
-        "category_rice_roll_soup", "category_pork_offal_congee", "category_dessert_tongsui",
-        "category_dessert_double_skin_milk", "category_dessert_taro_ball",
-        "category_drink_lemon_tea", "category_snack_grilled_cold_noodle", "category_snack_takoyaki"
+        "category_canton_shrimp_egg_rice", "category_canton_soy_chicken_rice",
+        "category_rice_roll_soup", "category_pork_offal_congee", "category_canton_boat_congee",
+        "category_dessert_tongsui", "category_dessert_double_skin_milk", "category_dessert_taro_ball",
+        "category_dessert_mango_pomelo", "category_dessert_ginger_milk", "category_dessert_ice_jelly",
+        "category_drink_lemon_tea", "category_snack_grilled_cold_noodle", "category_snack_takoyaki",
+        "category_snack_dumpling", "category_snack_shengjian", "category_snack_xiaolongbao",
+        "category_snack_wonton", "category_snack_roujiamo_liangpi", "category_snack_jianbing",
+        "category_snack_boboji", "category_snack_stinky_tofu", "category_snack_shaopi",
+        "category_snack_oden", "category_snack_night_soymilk", "category_snack_egg_waffle"
     )
 
     private val highPriceIds = setOf(
         "category_japanese", "category_japanese_sushi", "category_japanese_sukiyaki",
         "category_japanese_unagi", "category_bbq_yakitori", "category_bbq_korean",
-        "category_western_steak", "category_bbq_grilled_meat", "category_bbq_crayfish",
-        "category_bbq_marinated_seafood", "category_hotpot_chaoshan_beef",
+        "category_bbq_teppanyaki", "category_western_steak", "category_bbq_grilled_meat",
+        "category_bbq_crayfish", "category_bbq_marinated_seafood", "category_hotpot_chaoshan_beef",
         "category_hotpot_coconut_chicken", "category_hotpot_pork_stomach",
-        "category_hotpot_sauna_chicken", "category_hotpot_frog_fish", "category_hk_style"
+        "category_hotpot_sauna_chicken", "category_hotpot_frog_fish",
+        "category_hotpot_fish_maw_chicken", "category_hotpot_copper_lamb",
+        "category_beijing_roast_duck", "category_hk_style"
     )
 
     /**

@@ -364,7 +364,7 @@ fun HomeScreen(
                                 color = MaterialTheme.colorScheme.primaryContainer
                             ) {
                                 Text(
-                                    text = "72 款菜色",
+                                    text = "${uiState.catalogDishCount} 款菜色",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,

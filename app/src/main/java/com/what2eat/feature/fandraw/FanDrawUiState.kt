@@ -1,5 +1,6 @@
 package com.what2eat.feature.fandraw
 
+import com.what2eat.domain.fandraw.FanCatalogDish
 import com.what2eat.domain.fandraw.FanCuisineGroup
 import com.what2eat.domain.fandraw.FanDrawCatalog
 import com.what2eat.domain.fandraw.FanFortuneVerse
@@ -64,6 +65,11 @@ data class FanDrawUiState(
     val searchQuery: String = "",
     /** 更多搜索方式底部面板开关 */
     val showMoreSearchSheet: Boolean = false,
+    /** 自定义加菜弹窗状态 */
+    val showAddDishDialog: Boolean = false,
+    val addDishError: String? = null,
+    /** 用户已启用的自定义菜色列表 */
+    val customDishes: List<FanCatalogDish> = emptyList(),
     /** 复制/唤起平台提示消息 */
     val feedbackMessage: String? = null
 ) {

@@ -2,6 +2,7 @@ package com.what2eat.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.what2eat.domain.fandraw.FanDrawCatalog
 import com.what2eat.domain.model.AppUsageMode
 import com.what2eat.domain.model.DecisionMode
 import com.what2eat.domain.model.DecisionSession
@@ -110,12 +111,16 @@ class HomeViewModel @Inject constructor(
         profileModeFlow,
         sessionWithCount,
         savedOptionRepository.observeAll().distinctUntilChanged(),
-        recentSummaryFlow
-    ) { profileMode, sessionAndCount, options, recent ->
+        recentSummaryFlow,
+        foodCategoryRepository.observeAll().distinctUntilChanged()
+    ) { profileMode, sessionAndCount, options, recent, categories ->
         val primary = profileMode.profiles.firstOrNull { it.isPrimary }
         val secondary = profileMode.profiles.firstOrNull { !it.isPrimary }
         val reviewCount = options.count { it.importStatus == ImportStatus.NEEDS_REVIEW }
         val poolCount = options.count { it.enabled && it.importStatus != ImportStatus.NEEDS_REVIEW }
+        val customCount = categories.count {
+            !it.isSystemPreset && it.parentId != null && it.enabled && it.id !in FanDrawCatalog.allDishIds
+        }
 
         HomeUiState(
             primaryUserName = primary?.name,
@@ -124,6 +129,7 @@ class HomeViewModel @Inject constructor(
             isLoading = false,
             hasActiveSession = sessionAndCount.first != null,
             candidateCount = sessionAndCount.second,
+            catalogDishCount = FanDrawCatalog.allDishes.size + customCount,
             poolCount = poolCount,
             needsReviewCount = reviewCount,
             recentTitle = recent.title,

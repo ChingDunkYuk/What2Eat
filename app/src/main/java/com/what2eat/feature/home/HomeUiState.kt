@@ -1,5 +1,6 @@
 package com.what2eat.feature.home
 
+import com.what2eat.domain.fandraw.FanDrawCatalog
 import com.what2eat.domain.model.AppUsageMode
 
 /**
@@ -13,6 +14,8 @@ data class HomeUiState(
     val hasActiveSession: Boolean = false,
     /** 活动会话的候选数量（READY 会话才有，用于"继续本次决定"卡片文案） */
     val candidateCount: Int = 0,
+    /** 灵签全菜系总数（内置 140 款 + 用户自定义启用的私房菜） */
+    val catalogDishCount: Int = FanDrawCatalog.allDishes.size,
     /** 吃饭池可用私藏数（启用且非待整理） */
     val poolCount: Int = 0,
     /** 待整理条目数量 */

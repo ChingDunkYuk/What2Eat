@@ -50,17 +50,35 @@ class FanDrawCatalogTest {
     }
 
     @Test
-    fun `catalog contains 72 unique dishes across 6 groups`() {
-        assertEquals(72, FanDrawCatalog.allDishes.size)
-        assertEquals(72, FanDrawCatalog.allDishes.map { it.categoryId }.toSet().size)
-        assertEquals(72, FanDrawCatalog.allDishes.map { it.name }.toSet().size)
+    fun `catalog contains 140 unique dishes across 8 groups`() {
+        assertEquals(140, FanDrawCatalog.allDishes.size)
+        assertEquals(140, FanDrawCatalog.allDishes.map { it.categoryId }.toSet().size)
+        assertEquals(140, FanDrawCatalog.allDishes.map { it.name }.toSet().size)
 
-        assertEquals(14, FanDrawCatalog.dishesForGroup(FanCuisineGroup.CANTON).size)
-        assertEquals(12, FanDrawCatalog.dishesForGroup(FanCuisineGroup.HOTPOT).size)
-        assertEquals(14, FanDrawCatalog.dishesForGroup(FanCuisineGroup.NOODLE).size)
-        assertEquals(12, FanDrawCatalog.dishesForGroup(FanCuisineGroup.ASIAN).size)
-        assertEquals(10, FanDrawCatalog.dishesForGroup(FanCuisineGroup.WESTERN).size)
-        assertEquals(10, FanDrawCatalog.dishesForGroup(FanCuisineGroup.NIGHT).size)
+        assertEquals(20, FanDrawCatalog.dishesForGroup(FanCuisineGroup.CANTON).size)
+        assertEquals(16, FanDrawCatalog.dishesForGroup(FanCuisineGroup.REGIONAL).size)
+        assertEquals(20, FanDrawCatalog.dishesForGroup(FanCuisineGroup.HOTPOT).size)
+        assertEquals(20, FanDrawCatalog.dishesForGroup(FanCuisineGroup.NOODLE).size)
+        assertEquals(12, FanDrawCatalog.dishesForGroup(FanCuisineGroup.SNACK).size)
+        assertEquals(20, FanDrawCatalog.dishesForGroup(FanCuisineGroup.ASIAN).size)
+        assertEquals(16, FanDrawCatalog.dishesForGroup(FanCuisineGroup.WESTERN).size)
+        assertEquals(16, FanDrawCatalog.dishesForGroup(FanCuisineGroup.NIGHT).size)
+    }
+
+    @Test
+    fun `custom category id resolves back to expected cuisine group`() {
+        assertEquals(
+            FanCuisineGroup.HOTPOT,
+            FanCuisineGroup.fromCustomCategoryId("custom_fandraw_hotpot_12ab34cd", "category_hotpot")
+        )
+        assertEquals(
+            FanCuisineGroup.SNACK,
+            FanCuisineGroup.fromCustomCategoryId("custom_fandraw_snack_99887766", "category_dessert_drinks")
+        )
+        assertEquals(
+            FanCuisineGroup.WESTERN,
+            FanCuisineGroup.fromCustomCategoryId("legacy_custom_id", "category_light_meal")
+        )
     }
 
     @Test

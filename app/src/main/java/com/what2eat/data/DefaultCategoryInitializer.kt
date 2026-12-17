@@ -10,7 +10,7 @@ import javax.inject.Singleton
  * 默认餐饮分类初始化器。
  *
  * 首次启动时写入系统默认分类，使用固定 String ID。
- * v1.8.0 升级增强：支持版本升级增量同步——已初始化的老用户启动时自动补齐新增预置菜色，
+ * 支持版本升级增量同步：已初始化的老用户启动时自动补齐新增预置菜色，
  * 并同步系统预置展示名，同时完整保留用户已有的启用/禁用状态与自定义分类。
  */
 @Singleton
@@ -89,7 +89,7 @@ class DefaultCategoryInitializer @Inject constructor(
             )
         }
 
-        // ── 二级分类（兼容全部原有 ID + 扩充 72 款灵签精选菜色）──
+        // ── 二级分类（兼容全部原有 ID + 扩充 140 款灵签精选菜色）──
 
         // 中式正餐
         val chineseDiningChildren = listOf(
@@ -104,10 +104,26 @@ class DefaultCategoryInitializer @Inject constructor(
             "category_seafood_congee" to "砂锅海鲜粥",
             "category_pork_offal_congee" to "猪杂粥",
             "category_canton_soup" to "老火靓汤",
+            "category_canton_zhezhe" to "啫啫煲",
+            "category_canton_beef_hofun" to "干炒牛河",
+            "category_canton_boat_congee" to "艇仔粥",
+            "category_canton_salt_baked_chicken" to "盐焗鸡",
             "category_sichuan" to "川菜",
             "category_hunan" to "湘菜",
             "category_northeast" to "东北菜",
-            "category_stir_fry" to "小炒"
+            "category_stir_fry" to "小炒",
+            "category_sichuan_boiled_pork" to "水煮肉片",
+            "category_sichuan_maoxuewang" to "毛血旺",
+            "category_hunan_chili_pork" to "辣椒炒肉",
+            "category_hunan_fish_head" to "剁椒鱼头",
+            "category_northeast_guobaorou" to "锅包肉",
+            "category_jiangxi_stir_fry" to "江西小炒",
+            "category_yunnan_cuisine" to "云南菜",
+            "category_guizhou_sour_fish" to "贵州酸汤鱼",
+            "category_xinjiang_dapanji" to "新疆大盘鸡",
+            "category_jiangzhe_cuisine" to "江浙本帮菜",
+            "category_northwest_cuisine" to "西北菜",
+            "category_beijing_roast_duck" to "北京烤鸭"
         )
         categories.addAll(childrenOf(idChineseDining, chineseDiningChildren, sort, now).also { sort += it.size })
 
@@ -124,7 +140,15 @@ class DefaultCategoryInitializer @Inject constructor(
             "category_hotpot_frog_fish" to "美蛙鱼头锅",
             "category_hotpot_sauerkraut_fish" to "酸菜鱼",
             "category_hotpot_grilled_fish" to "烤鱼",
-            "category_hotpot_skewer" to "串串香"
+            "category_hotpot_skewer" to "串串香",
+            "category_hotpot_congee_base" to "粥底火锅",
+            "category_hotpot_fish_maw_chicken" to "花胶鸡",
+            "category_hotpot_guizhou_beef" to "贵州酸汤牛肉锅",
+            "category_hotpot_copper_lamb" to "铜锅涮肉",
+            "category_hotpot_lamb_spine" to "羊蝎子火锅",
+            "category_hotpot_simmer_pot" to "三汁焖锅",
+            "category_hotpot_tomato_beef" to "番茄牛腩锅",
+            "category_hotpot_tomyum" to "冬阴功火锅"
         )
         categories.addAll(childrenOf(idHotpot, hotpotChildren, sort, now).also { sort += it.size })
 
@@ -135,7 +159,9 @@ class DefaultCategoryInitializer @Inject constructor(
             "category_bbq_yakitori" to "日式烧鸟",
             "category_bbq_korean" to "韩式烤肉",
             "category_bbq_marinated_seafood" to "潮汕生腌",
-            "category_bbq_crayfish" to "小龙虾"
+            "category_bbq_crayfish" to "小龙虾",
+            "category_bbq_teppanyaki" to "日式铁板烧",
+            "category_bbq_fried_skewers" to "炸串"
         )
         categories.addAll(childrenOf(idBbq, bbqChildren, sort, now).also { sort += it.size })
 
@@ -151,7 +177,13 @@ class DefaultCategoryInitializer @Inject constructor(
             "category_noodle_chongqing" to "重庆小面",
             "category_noodle_reganmian" to "武汉热干面",
             "category_noodle_zhajiang" to "北京炸酱面",
-            "category_noodle_sour_spicy" to "酸辣粉"
+            "category_noodle_sour_spicy" to "酸辣粉",
+            "category_noodle_crossing_bridge" to "过桥米线",
+            "category_noodle_intestine" to "肥肠粉",
+            "category_noodle_oil_splashed" to "油泼面",
+            "category_noodle_knife_cut" to "刀削面",
+            "category_noodle_stir_hofun" to "炒河粉",
+            "category_noodle_malaban" to "麻辣拌"
         )
         categories.addAll(childrenOf(idNoodles, noodleChildren, sort, now).also { sort += it.size })
 
@@ -160,6 +192,8 @@ class DefaultCategoryInitializer @Inject constructor(
             "category_rice_claypot" to "腊味煲仔饭",
             "category_rice_pork_trotter" to "隆江猪脚饭",
             "category_rice_poached_chicken" to "白切鸡饭",
+            "category_canton_shrimp_egg_rice" to "滑蛋虾仁饭",
+            "category_canton_soy_chicken_rice" to "豉油鸡饭",
             "category_rice_braised_chicken" to "黄焖鸡米饭",
             "category_rice_braised_pork" to "卤肉饭",
             "category_rice_fried" to "蛋炒饭",
@@ -178,11 +212,19 @@ class DefaultCategoryInitializer @Inject constructor(
             "category_japanese_sukiyaki" to "寿喜烧",
             "category_japanese_curry" to "日式咖喱饭",
             "category_japanese_unagi" to "鳗鱼饭",
+            "category_japanese_tonkatsu" to "日式炸猪排",
+            "category_japanese_tempura" to "天妇罗",
+            "category_japanese_okonomiyaki" to "大阪烧",
             "category_korean" to "韩式料理",
             "category_korean_army_stew" to "韩式部队锅",
+            "category_korean_bibimbap" to "石锅拌饭",
+            "category_korean_kimchi_stew" to "韩式泡菜汤",
             "category_thai" to "泰式冬阴功",
+            "category_thai_pad_kra_pao" to "泰式打抛饭",
             "category_vietnamese" to "越南河粉",
-            "category_asian_bak_kut_teh" to "肉骨茶"
+            "category_asian_bak_kut_teh" to "肉骨茶",
+            "category_asian_hainan_chicken" to "海南鸡饭",
+            "category_asian_laksa" to "新加坡叻沙"
         )
         categories.addAll(childrenOf(idAsianCuisine, asianChildren, sort, now).also { sort += it.size })
 
@@ -193,7 +235,10 @@ class DefaultCategoryInitializer @Inject constructor(
             "category_western_pasta" to "奶油意面",
             "category_western_taco" to "墨西哥Taco",
             "category_western_brunch" to "早午餐",
-            "category_western_baked_rice" to "焗饭意粉"
+            "category_western_baked_rice" to "焗饭意粉",
+            "category_western_fish_chips" to "炸鱼薯条",
+            "category_western_lasagna" to "意式千层面",
+            "category_western_roast_chicken" to "美式烤鸡"
         )
         categories.addAll(childrenOf(idWesternCuisine, westernChildren, sort, now).also { sort += it.size })
 
@@ -201,17 +246,36 @@ class DefaultCategoryInitializer @Inject constructor(
         val lightMealChildren = listOf(
             "category_light_meal_salad" to "轻食沙拉",
             "category_light_meal_poke" to "Poke波奇饭",
-            "category_light_meal_bagel" to "贝果三明治"
+            "category_light_meal_bagel" to "贝果三明治",
+            "category_light_meal_panini" to "帕尼尼",
+            "category_light_meal_yogurt_bowl" to "希腊酸奶碗",
+            "category_light_meal_croissant" to "可颂三明治"
         )
         categories.addAll(childrenOf(idLightMeal, lightMealChildren, sort, now).also { sort += it.size })
 
-        // 甜品与饮品
+        // 甜品、饮品与小吃
         val dessertDrinkChildren = listOf(
             "category_dessert_tongsui" to "广式糖水",
             "category_dessert_double_skin_milk" to "顺德双皮奶",
             "category_dessert_taro_ball" to "芋圆仙草",
+            "category_dessert_mango_pomelo" to "杨枝甘露",
+            "category_dessert_ginger_milk" to "姜撞奶",
+            "category_dessert_ice_jelly" to "红糖冰粉",
+            "category_dessert_souffle" to "舒芙蕾",
             "category_drink_lemon_tea" to "手打柠檬茶",
             "category_dessert_cake" to "蛋糕甜品",
+            "category_snack_dumpling" to "水饺煎饺",
+            "category_snack_shengjian" to "生煎包",
+            "category_snack_xiaolongbao" to "小笼包",
+            "category_snack_wonton" to "鲜肉馄饨",
+            "category_snack_roujiamo_liangpi" to "肉夹馍凉皮",
+            "category_snack_jianbing" to "杂粮煎饼",
+            "category_snack_boboji" to "钵钵鸡",
+            "category_snack_stinky_tofu" to "臭豆腐",
+            "category_snack_shaopi" to "烤苕皮",
+            "category_snack_oden" to "关东煮",
+            "category_snack_night_soymilk" to "潮汕夜豆浆",
+            "category_snack_egg_waffle" to "鸡蛋仔",
             "category_snack_takoyaki" to "章鱼小丸子",
             "category_snack_grilled_cold_noodle" to "东北烤冷面"
         )

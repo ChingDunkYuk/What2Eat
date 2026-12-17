@@ -28,12 +28,15 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,18 +47,24 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -97,6 +106,7 @@ import com.what2eat.core.designsystem.animation.bounceClickable
 import com.what2eat.core.designsystem.animation.gentleBob
 import com.what2eat.core.designsystem.icon.What2EatBackIcon
 import com.what2eat.core.designsystem.icon.What2EatIcons
+import com.what2eat.domain.fandraw.FanCatalogDish
 import com.what2eat.domain.fandraw.FanCuisineGroup
 import com.what2eat.domain.fandraw.FanDrawCatalog
 import com.what2eat.domain.search.SearchPlatform
@@ -193,6 +203,10 @@ fun FanDrawScreen(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.setCuisineGroup(group)
                         },
+                        onOpenAddDish = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.openAddDishDialog()
+                        },
                         onReshuffle = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.reshuffleDeck()
@@ -228,6 +242,22 @@ fun FanDrawScreen(
             onCopySearch = { viewModel.onCopyDishQuery() }
         )
     }
+
+    if (uiState.showAddDishDialog) {
+        AddCustomDishDialog(
+            initialGroup = if (uiState.selectedCuisine == FanCuisineGroup.ALL) {
+                FanCuisineGroup.CANTON
+            } else {
+                uiState.selectedCuisine
+            },
+            errorMessage = uiState.addDishError,
+            customDishes = uiState.customDishes,
+            onNameChanged = { viewModel.clearAddDishError() },
+            onConfirmAdd = { name, group -> viewModel.addCustomDish(name, group) },
+            onRemoveCustom = { id -> viewModel.removeCustomDish(id) },
+            onDismiss = { viewModel.dismissAddDishDialog() }
+        )
+    }
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -240,6 +270,7 @@ private fun InteractiveFanDrawStage(
     onBack: () -> Unit,
     onSwitchSource: (FanDrawSource) -> Unit,
     onSelectCuisine: (FanCuisineGroup) -> Unit,
+    onOpenAddDish: () -> Unit,
     onReshuffle: () -> Unit,
     onTapCard: (Int) -> Unit,
     onConfirm: () -> Unit,
@@ -304,46 +335,71 @@ private fun InteractiveFanDrawStage(
                 }
             }
 
-            // ── 6 大菜系快捷筛选条（72 款菜色模式下显示）──
+            // ── 8 大菜系快捷筛选条 + 固定「+ 加菜」入口（全菜系模式下显示）──
             AnimatedVisibility(visible = uiState.source == FanDrawSource.ALL_DISHES) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    contentPadding = PaddingValues(vertical = 2.dp),
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    items(FanCuisineGroup.entries, key = { it.name }) { group ->
-                        val active = uiState.selectedCuisine == group
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = if (active) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLowest
-                            },
-                            border = BorderStroke(
-                                width = 1.dp,
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        contentPadding = PaddingValues(vertical = 2.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        items(FanCuisineGroup.entries, key = { it.name }) { group ->
+                            val active = uiState.selectedCuisine == group
+                            Surface(
+                                shape = RoundedCornerShape(50),
                                 color = if (active) {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+                                    MaterialTheme.colorScheme.primaryContainer
                                 } else {
-                                    MaterialTheme.colorScheme.outlineVariant
-                                }
-                            ),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .clickable { onSelectCuisine(group) }
-                        ) {
-                            Text(
-                                text = group.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    MaterialTheme.colorScheme.surfaceContainerLowest
                                 },
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = if (active) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { onSelectCuisine(group) }
+                            ) {
+                                Text(
+                                    text = group.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (active) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
                         }
+                    }
+
+                    // 固定在右侧的「+ 加菜」快捷入口，无需横滑即可发现
+                    val accent = MaterialTheme.colorScheme.primary
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable(onClick = onOpenAddDish)
+                    ) {
+                        Text(
+                            text = "+ 加菜",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = accent,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                        )
                     }
                 }
             }
@@ -506,6 +562,7 @@ private fun CenterRevealStage(
         } else if (uiState.deck.isEmpty() && uiState.source == FanDrawSource.FOOD_POOL) {
             // 吃饭池为空时的温和引导台
             EmptyPoolStageCard(
+                totalCatalogCount = uiState.totalCatalogCount,
                 onSwitchToAllDishes = onSwitchToAllDishes,
                 onGoToFoodPool = onGoToFoodPool
             )
@@ -918,6 +975,7 @@ private fun CornerDot(color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 private fun EmptyPoolStageCard(
+    totalCatalogCount: Int,
     onSwitchToAllDishes: () -> Unit,
     onGoToFoodPool: () -> Unit
 ) {
@@ -949,7 +1007,7 @@ private fun EmptyPoolStageCard(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "可以先用内置 72 款菜色抽灵签，或者去吃饭池收藏几间心水餐厅再来翻牌～",
+                text = "可以先用内置 $totalCatalogCount 款菜色抽灵签，或者去吃饭池收藏几间心水餐厅再来翻牌～",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -974,7 +1032,7 @@ private fun EmptyPoolStageCard(
                     )
                 }
                 PersimmonGradientButton(
-                    text = "抽 72 款菜色",
+                    text = "抽 $totalCatalogCount 款菜色",
                     onClick = onSwitchToAllDishes,
                     modifier = Modifier.height(36.dp)
                 )
@@ -1779,4 +1837,174 @@ private fun StarburstVfxOverlay(
             }
         }
     }
+}
+
+// ─────────────────────────────────────────────────────────────
+// 自定义加菜与私房菜管理弹窗
+// ─────────────────────────────────────────────────────────────
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AddCustomDishDialog(
+    initialGroup: FanCuisineGroup,
+    errorMessage: String?,
+    customDishes: List<FanCatalogDish>,
+    onNameChanged: () -> Unit,
+    onConfirmAdd: (String, FanCuisineGroup) -> Unit,
+    onRemoveCustom: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var dishName by remember { mutableStateOf("") }
+    var selectedGroup by remember { mutableStateOf(initialGroup) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Text(
+                text = "新增灵签菜色",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedTextField(
+                    value = dishName,
+                    onValueChange = {
+                        dishName = it
+                        onNameChanged()
+                    },
+                    label = { Text("菜名（如：咸蛋黄鸡翅、顺德鱼生）") },
+                    singleLine = true,
+                    isError = errorMessage != null,
+                    supportingText = errorMessage?.let { msg ->
+                        { Text(msg, color = MaterialTheme.colorScheme.error) }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text(
+                    text = "放入菜系分组",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    FanCuisineGroup.selectableGroups.forEach { group ->
+                        val active = selectedGroup == group
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (active) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (active) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                } else {
+                                    Color.Transparent
+                                }
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { selectedGroup = group }
+                        ) {
+                            Text(
+                                text = group.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (customDishes.isNotEmpty()) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                    Text(
+                        text = "已加私房菜（${customDishes.size}）",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        customDishes.forEach { dish ->
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "${dish.name} · ${dish.group.label}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "×",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .clickable { onRemoveCustom(dish.categoryId) }
+                                            .padding(horizontal = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirmAdd(dishName, selectedGroup) },
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = Color.White
+                )
+            ) {
+                Text("加入灵签池", fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("取消", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    )
 }
