@@ -7,7 +7,7 @@
 > An Android app that helps couples decide what to eat together. Local-first, open source, no accounts.
 
 [![Release](https://img.shields.io/github/v/release/ChingDunkYuk/What2Eat)](https://github.com/ChingDunkYuk/What2Eat/releases)
-[![Tests](https://img.shields.io/badge/JVM%20tests-292%20green)](CHANGELOG.md)
+[![Tests](https://img.shields.io/badge/JVM%20tests-298%20green)](CHANGELOG.md)
 [![minSdk](https://img.shields.io/badge/minSdk-26-blue)](app/build.gradle.kts)
 
 ---
@@ -55,8 +55,9 @@ What2Eat 把这个过程从 `反复讨论` 变成：
 ### 吃饭池（你的长期数据资产）
 - 六大列表：常吃 / 吃过 / 待尝试 / 外卖 / 在家做 / 踩雷
 - 标签（含颜色、顶部彩色 `TagChip` 快捷筛选、联想 chips 与管理面板：选色/重命名/合并/删除）、区域、预计用时、备注、原始链接
-- **待整理收件箱**：分享进来的店先收着，首页提醒直达「待整理」Tab，支持**长按多选批量确认入库/批量删除**
-- 具体人物独立偏好、长期不吃（硬排除）、停用/删除（历史引用保护）
+- **待整理收件箱**：分享进来的草稿与正式池严格隔离（不混入「全部」与抽签），轻触卡片弹出**单步整理抽屉**（改店名 + 商圈 + 选列表一步入库），并支持显性「批量」多选归类/删除
+- **吃后打卡与列表流转闭环**：首页「最近帮衬」（48h 轻提醒）、历史页与铺头详情页均支持一键拉起「吃后打卡」抽屉——流转至「常吃 / 吃过 / 踩雷」、双人心情脸打分与吃后感无损追加，零数据库迁移
+- 具体人物独立偏好、长期不吃（硬排除）、停用/删除（历史引用保护）、详情页一键搜店与打卡
 
 ### 分享导入与店名识别（本项目最硬核的部分）
 从美团 / 大众点评 App 直接分享到 What2Eat，自动解析店铺链接并**抓取真实店名**：
@@ -97,7 +98,7 @@ What2Eat 把这个过程从 `反复讨论` 变成：
 # Debug（无需任何配置）
 ./gradlew assembleDebug
 
-# 单元测试（292 项 JVM 测试）
+# 单元测试（298 项 JVM 测试）
 ./gradlew testDebugUnitTest
 
 # Release（需要自备签名密钥）
@@ -140,7 +141,8 @@ Release 构建需自行准备签名：在 `app/keystore.properties` 填入你自
 | v1.7.0 | **吃饭池决策引擎增强**（标签/30分钟快吃/预算约束 + 双人公平权重 + 彩色标签筛选） | ✅ |
 | v1.7.1 | **V5 视觉升级**（暖奶油极简风 + 悬浮胶囊底栏 + 情侣模式 + 粤语旁白） | ✅ |
 | v1.8.1 | **扇形灵签抽卡 & 72 款菜色扩充**（3D 翻牌/星芒粒子/朱砂盖印/偷睇彩蛋 + 无损升级同步） | ✅ |
-| v1.9.0 | **140 款菜色扩充（8 大分组）& 应用内「+ 加菜」**（新增川湘地方菜/饺子小吃 + 自定义私房菜管理）（当前最新） | ✅ |
+| v1.9.0 | **140 款菜色扩充（8 大分组）& 应用内「+ 加菜」**（新增川湘地方菜/饺子小吃 + 自定义私房菜管理） | ✅ |
+| v1.11.1 | **吃后打卡闭环 & 全站 V5 视觉统一 & 待整理抽屉**（首页/历史/详情打卡流转 + 140+ 菜色折叠分组 + 边界/性能全面收口）（当前最新） | ✅ |
 
 ---
 
@@ -167,9 +169,10 @@ com.what2eat
 │   ├── repository        # Repository 实现（Room 事务）
 │   ├── search            # 平台搜索承接
 │   └── share             # HTTP/WebView 店名抓取链（主文档代理/JS 劫持/诊断日志）
-├── domain                # 纯 Kotlin：决策引擎 / 灵签目录 / 分享解析 / 历史统计 / 筛选判定
+├── domain                # 纯 Kotlin：决策引擎 / 灵签目录 / 吃后反馈 / 分享解析 / 历史统计 / 筛选判定
 │   ├── engine
 │   ├── fandraw
+│   ├── feedback
 │   ├── foodpool
 │   ├── history
 │   ├── share

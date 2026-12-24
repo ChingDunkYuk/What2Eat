@@ -3,10 +3,14 @@ package com.what2eat.feature.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.what2eat.domain.fandraw.FanDrawCatalog
+import com.what2eat.domain.feedback.MealFeedbackPlanner
+import com.what2eat.domain.feedback.MealFeedbackVerdict
 import com.what2eat.domain.model.AppUsageMode
+import com.what2eat.domain.model.CollectionType
 import com.what2eat.domain.model.DecisionMode
 import com.what2eat.domain.model.DecisionSession
 import com.what2eat.domain.model.ImportStatus
+import com.what2eat.domain.model.OptionPreferenceLevel
 import com.what2eat.domain.model.PersonProfile
 import com.what2eat.domain.model.SavedOption
 import com.what2eat.domain.model.SessionStatus
@@ -15,6 +19,8 @@ import com.what2eat.domain.repository.DecisionSessionRepository
 import com.what2eat.domain.repository.FoodCategoryRepository
 import com.what2eat.domain.repository.PersonProfileRepository
 import com.what2eat.domain.repository.SavedOptionRepository
+import com.what2eat.domain.usecase.ApplyMealFeedbackUseCase
+import com.what2eat.feature.common.MealFeedbackTarget
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -24,10 +30,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -40,11 +48,12 @@ import javax.inject.Inject
 @HiltViewModel
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel @Inject constructor(
-    repository: PersonProfileRepository,
+    private val repository: PersonProfileRepository,
     private val sessionRepository: DecisionSessionRepository,
-    savedOptionRepository: SavedOptionRepository,
-    usageModeRepository: AppUsageModeRepository,
-    foodCategoryRepository: FoodCategoryRepository
+    private val savedOptionRepository: SavedOptionRepository,
+    private val usageModeRepository: AppUsageModeRepository,
+    foodCategoryRepository: FoodCategoryRepository,
+    private val applyMealFeedback: ApplyMealFeedbackUseCase
 ) : ViewModel() {
 
     private data class ProfileModeBundle(
@@ -53,10 +62,22 @@ class HomeViewModel @Inject constructor(
     )
 
     private data class RecentSummary(
-        val title: String?,
-        val area: String?,
-        val timeLabel: String?
+        val sessionId: String? = null,
+        val optionId: String? = null,
+        val title: String? = null,
+        val area: String? = null,
+        val timeLabel: String? = null,
+        val collections: Set<CollectionType> = emptySet(),
+        val showFeedbackPrompt: Boolean = false
     )
+
+    private val dismissedFeedbackSessions = MutableStateFlow<Set<String>>(emptySet())
+    private val clockMillisFlow = MutableStateFlow(System.currentTimeMillis())
+
+    /** 回到首页（如挂后台跨午夜后恢复）时刷新相对日期与 48 小时打卡窗口 */
+    fun refreshClock() {
+        clockMillisFlow.value = System.currentTimeMillis()
+    }
 
     private val sessionWithCount: Flow<Pair<DecisionSession?, Int>> =
         sessionRepository.observeActiveSession().flatMapLatest { session ->
@@ -82,13 +103,15 @@ class HomeViewModel @Inject constructor(
     private val recentSummaryFlow: Flow<RecentSummary> = combine(
         sessionRepository.observeAllSessions().distinctUntilChanged(),
         savedOptionRepository.observeAll().distinctUntilChanged(),
-        foodCategoryRepository.observeAll().distinctUntilChanged()
-    ) { sessions, options, categories ->
+        savedOptionRepository.observeAllCollections().distinctUntilChanged(),
+        foodCategoryRepository.observeAll().distinctUntilChanged(),
+        combine(dismissedFeedbackSessions, clockMillisFlow) { d, now -> d to now }
+    ) { sessions, options, collections, categories, (dismissed, nowMillis) ->
         val latest = sessions
             .filter { it.status == SessionStatus.COMPLETED }
             .maxByOrNull { it.completedAt ?: it.updatedAt }
         if (latest == null) {
-            RecentSummary(null, null, null)
+            RecentSummary()
         } else {
             val optMap = options.associateBy { it.id }
             val catMap = categories.associateBy { it.id }
@@ -99,10 +122,24 @@ class HomeViewModel @Inject constructor(
                     latest.selectedCategoryId?.let { catMap[it]?.name }
                 } else null
             val ts = latest.completedAt ?: latest.updatedAt
+            val optCollections = pickedOpt?.let { opt ->
+                collections.filter { it.savedOptionId == opt.id }.map { it.collectionType }.toSet()
+            }.orEmpty()
+            val showPrompt = MealFeedbackPlanner.shouldSuggestHomeCheckIn(
+                sessionId = latest.id,
+                optionId = pickedOpt?.id,
+                dismissedSessionIds = dismissed,
+                completedAt = ts,
+                nowMillis = nowMillis
+            )
             RecentSummary(
+                sessionId = latest.id,
+                optionId = pickedOpt?.id,
                 title = title,
                 area = pickedOpt?.areaText?.takeIf { it.isNotBlank() },
-                timeLabel = if (title != null) formatCantoneseRelativeDay(ts) else null
+                timeLabel = if (title != null) formatCantoneseRelativeDay(ts, nowMillis) else null,
+                collections = optCollections,
+                showFeedbackPrompt = showPrompt
             )
         }
     }
@@ -134,7 +171,11 @@ class HomeViewModel @Inject constructor(
             needsReviewCount = reviewCount,
             recentTitle = recent.title,
             recentArea = recent.area,
-            recentTimeLabel = recent.timeLabel
+            recentTimeLabel = recent.timeLabel,
+            recentOptionId = recent.optionId,
+            recentSessionId = recent.sessionId,
+            recentCollections = recent.collections,
+            showFeedbackPrompt = recent.showFeedbackPrompt
         )
     }.stateIn(
         scope = viewModelScope,
@@ -150,10 +191,74 @@ class HomeViewModel @Inject constructor(
         _voiceoverIndex.value += 1
     }
 
-    private fun formatCantoneseRelativeDay(epochMillis: Long): String {
+    private val _feedbackTarget = MutableStateFlow<MealFeedbackTarget?>(null)
+    val feedbackTarget: StateFlow<MealFeedbackTarget?> = _feedbackTarget.asStateFlow()
+
+    private val _feedbackMessage = MutableStateFlow<String?>(null)
+    val feedbackMessage: StateFlow<String?> = _feedbackMessage.asStateFlow()
+
+    fun openRecentFeedback() {
+        val state = uiState.value
+        val optionId = state.recentOptionId ?: return
+        viewModelScope.launch {
+            val option = savedOptionRepository.getById(optionId) ?: return@launch
+            val mode = usageModeRepository.observe().first()
+            val allProfiles = repository.observeAll().first()
+            val profiles = if (mode == AppUsageMode.SINGLE) {
+                listOfNotNull(allProfiles.firstOrNull { it.isPrimary })
+            } else {
+                allProfiles.filter { it.enabled }.ifEmpty { allProfiles }
+            }
+            val initialPrefs = savedOptionRepository.getPreferences(optionId)
+                .associate { it.personId to it.preferenceLevel }
+            _feedbackTarget.value = MealFeedbackTarget(
+                sessionId = state.recentSessionId,
+                optionId = option.id,
+                optionName = option.name,
+                areaText = option.areaText,
+                currentCollections = state.recentCollections,
+                profiles = profiles,
+                initialPreferences = initialPrefs
+            )
+        }
+    }
+
+    fun hideFeedbackSheet() {
+        _feedbackTarget.value = null
+    }
+
+    fun dismissRecentFeedbackPrompt() {
+        val sessionId = _feedbackTarget.value?.sessionId ?: uiState.value.recentSessionId
+        if (sessionId != null) {
+            dismissedFeedbackSessions.value = dismissedFeedbackSessions.value + sessionId
+        }
+        _feedbackTarget.value = null
+    }
+
+    fun submitRecentFeedback(
+        verdict: MealFeedbackVerdict,
+        preferences: Map<String, OptionPreferenceLevel>,
+        note: String
+    ) {
+        val target = _feedbackTarget.value ?: return
+        viewModelScope.launch {
+            val msg = applyMealFeedback(target.optionId, verdict, preferences, note)
+            target.sessionId?.let { sid ->
+                dismissedFeedbackSessions.value = dismissedFeedbackSessions.value + sid
+            }
+            _feedbackTarget.value = null
+            _feedbackMessage.value = msg
+        }
+    }
+
+    fun consumeFeedbackMessage() {
+        _feedbackMessage.value = null
+    }
+
+    private fun formatCantoneseRelativeDay(epochMillis: Long, nowMillis: Long = System.currentTimeMillis()): String {
         val zone = ZoneId.systemDefault()
         val date = Instant.ofEpochMilli(epochMillis).atZone(zone).toLocalDate()
-        val today = LocalDate.now(zone)
+        val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
         val diff = ChronoUnit.DAYS.between(date, today)
         return when {
             diff <= 0L -> "今日"

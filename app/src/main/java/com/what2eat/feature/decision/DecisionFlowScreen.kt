@@ -7,6 +7,9 @@ import com.what2eat.core.designsystem.icon.What2EatBackIcon
 import com.what2eat.core.designsystem.icon.What2EatIcons
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -37,6 +41,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,16 +51,21 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -120,10 +130,14 @@ fun DecisionFlowScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text(stepTitle) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                ),
+                title = { Text(stepTitle, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = {
                         when (uiState.step) {
@@ -637,25 +651,63 @@ private fun CategorySelectStep(
     keyboardController: androidx.compose.ui.platform.SoftwareKeyboardController?
 ) {
     val personName = uiState.currentSelectingPerson?.name ?: "用户"
+    var collapsedIds by remember(uiState.currentSelectingPerson?.id) { mutableStateOf<Set<String>?>(null) }
+    val allRootIds = remember(uiState.filteredGroups) {
+        uiState.filteredGroups.map { it.root.id }.toSet()
+    }
+    val effectiveCollapsed: Set<String> = when {
+        uiState.searchQuery.isNotBlank() -> emptySet()
+        collapsedIds != null -> collapsedIds!!
+        else -> uiState.filteredGroups.drop(2).map { it.root.id }.toSet()
+    }
+    val allExpanded = effectiveCollapsed.isEmpty()
 
     Column(
         modifier = Modifier.fillMaxSize()
     ) {
-        // 标题
-        Text(
-            text = "$personName 的本次选择",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-        )
-        Text(
-            text = "选择会自动保存",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 20.dp)
-        )
+        // 标题 + 一键展开/收起
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "$personName 的本次选择",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "选择会自动保存",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (uiState.filteredGroups.isNotEmpty() && uiState.searchQuery.isBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable {
+                            collapsedIds = if (allExpanded) allRootIds else emptySet()
+                        }
+                ) {
+                    Text(
+                        text = if (allExpanded) "全部收起" else "全部展开",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         // 搜索栏（实时过滤 + 结果数量 + 清除按钮）
         OutlinedTextField(
@@ -663,7 +715,8 @@ private fun CategorySelectStep(
             onValueChange = { viewModel.setSearchQuery(it) },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 20.dp),
+            shape = RoundedCornerShape(16.dp),
             placeholder = { Text("搜索分类") },
             leadingIcon = { Icon(What2EatIcons.Search, contentDescription = null) },
             trailingIcon = {
@@ -719,15 +772,22 @@ private fun CategorySelectStep(
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(
-                    horizontal = 16.dp,
+                    horizontal = 20.dp,
                     vertical = 8.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(uiState.filteredGroups) { group ->
+                items(uiState.filteredGroups, key = { it.root.id }) { group ->
+                    val rootId = group.root.id
+                    val isExpanded = rootId !in effectiveCollapsed
                     CategoryGroupCard(
                         rootCategory = group.root,
                         children = group.children,
+                        expanded = isExpanded,
+                        onToggleExpand = {
+                            val current = effectiveCollapsed
+                            collapsedIds = if (isExpanded) current + rootId else current - rootId
+                        },
                         hardExcludedIds = uiState.hardExcludedCategoryIds,
                         selections = uiState.currentPersonSelections,
                         onSelect = viewModel::setCategorySelection,
@@ -763,30 +823,76 @@ private fun CategorySelectStep(
 private fun CategoryGroupCard(
     rootCategory: FoodCategory,
     children: List<FoodCategory>,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
     hardExcludedIds: Set<String>,
     selections: Map<String, SelectionType>,
     onSelect: (String, SelectionType) -> Unit,
     onClear: (String) -> Unit
 ) {
-    Card(
+    val pickedCount = children.count { it.id in selections }
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        )
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 2.dp
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = rootCategory.name,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleExpand)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = rootCategory.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${children.size} 款",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (pickedCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                text = "已选 $pickedCount",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = if (expanded) "收起 ▲" else "展开 ▼",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
-            children.forEach { child ->
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                    children.forEach { child ->
                 val isExcluded = hardExcludedIds.contains(child.id)
                 val currentSelection = selections[child.id]
 
@@ -865,6 +971,8 @@ private fun CategoryGroupCard(
                             )
                         }
                     }
+                }
+            }
                 }
             }
         }

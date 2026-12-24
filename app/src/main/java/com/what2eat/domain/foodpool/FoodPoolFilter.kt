@@ -19,15 +19,15 @@ object FoodPoolFilter {
         optionCollections: Set<CollectionType>,
         tabName: String
     ): Boolean = when (tabName) {
-        "ALL" -> true
-        "FREQUENT" -> CollectionType.FREQUENT in optionCollections
-        "VISITED" -> CollectionType.VISITED in optionCollections
-        "WANT_TO_TRY" -> CollectionType.WANT_TO_TRY in optionCollections
-        "TAKEOUT" -> CollectionType.TAKEOUT in optionCollections
-        "HOME_COOK" -> CollectionType.HOME_COOK in optionCollections
-        "AVOIDED" -> CollectionType.AVOIDED in optionCollections
+        "ALL" -> option.importStatus != ImportStatus.NEEDS_REVIEW
+        "FREQUENT" -> CollectionType.FREQUENT in optionCollections && option.importStatus != ImportStatus.NEEDS_REVIEW
+        "VISITED" -> CollectionType.VISITED in optionCollections && option.importStatus != ImportStatus.NEEDS_REVIEW
+        "WANT_TO_TRY" -> CollectionType.WANT_TO_TRY in optionCollections && option.importStatus != ImportStatus.NEEDS_REVIEW
+        "TAKEOUT" -> CollectionType.TAKEOUT in optionCollections && option.importStatus != ImportStatus.NEEDS_REVIEW
+        "HOME_COOK" -> CollectionType.HOME_COOK in optionCollections && option.importStatus != ImportStatus.NEEDS_REVIEW
+        "AVOIDED" -> CollectionType.AVOIDED in optionCollections && option.importStatus != ImportStatus.NEEDS_REVIEW
         "NEEDS_REVIEW" -> option.importStatus == ImportStatus.NEEDS_REVIEW
-        else -> true
+        else -> option.importStatus != ImportStatus.NEEDS_REVIEW
     }
 
     /** 搜索是否匹配（名称/区域/标签） */

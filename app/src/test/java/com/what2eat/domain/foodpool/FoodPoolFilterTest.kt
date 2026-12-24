@@ -30,9 +30,19 @@ class FoodPoolFilterTest {
     // ── matchesTab ──
 
     @Test
-    fun `ALL returns true regardless of collections`() {
+    fun `ALL returns completed options regardless of collections and excludes NEEDS_REVIEW`() {
         assertTrue(FoodPoolFilter.matchesTab(option(), setOf(), "ALL"))
         assertTrue(FoodPoolFilter.matchesTab(option(), setOf(CollectionType.AVOIDED), "ALL"))
+        assertFalse(
+            FoodPoolFilter.matchesTab(option(importStatus = ImportStatus.NEEDS_REVIEW), setOf(), "ALL")
+        )
+        assertFalse(
+            FoodPoolFilter.matchesTab(
+                option(importStatus = ImportStatus.NEEDS_REVIEW),
+                setOf(CollectionType.WANT_TO_TRY),
+                "WANT_TO_TRY"
+            )
+        )
     }
 
     @Test

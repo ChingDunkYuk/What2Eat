@@ -2,6 +2,7 @@ package com.what2eat.feature.home
 
 import com.what2eat.domain.fandraw.FanDrawCatalog
 import com.what2eat.domain.model.AppUsageMode
+import com.what2eat.domain.model.CollectionType
 
 /**
  * 首页 UI 状态（V5 Bento 升级）。
@@ -23,7 +24,12 @@ data class HomeUiState(
     /** 最近一次已完成决定摘要 */
     val recentTitle: String? = null,
     val recentArea: String? = null,
-    val recentTimeLabel: String? = null
+    val recentTimeLabel: String? = null,
+    /** v1.10.0：最近帮衬吃后打卡轻提醒 */
+    val recentOptionId: String? = null,
+    val recentSessionId: String? = null,
+    val recentCollections: Set<CollectionType> = emptySet(),
+    val showFeedbackPrompt: Boolean = false
 ) {
     /** 是否已设置主要用户名称 */
     val hasUserName: Boolean get() = !primaryUserName.isNullOrBlank()

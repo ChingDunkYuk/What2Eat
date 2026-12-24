@@ -3,6 +3,7 @@ package com.what2eat.feature.foodpool
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.what2eat.domain.foodpool.FoodPoolFilter
+import com.what2eat.domain.model.CollectionType
 import com.what2eat.domain.model.ImportStatus
 import com.what2eat.domain.model.SavedOption
 import com.what2eat.domain.repository.SavedOptionRepository
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -30,9 +32,8 @@ enum class PoolTab(val label: String) {
 /** 池页排序方式 */
 enum class PoolSort(val label: String) {
     RECENTLY_ADDED("最近添加"),
-    NAME("名称"),
-    RECENTLY_VISITED("最近吃过"),
-    RECENTLY_CHOSEN("最近选择")
+    RECENTLY_CHOSEN("最近吃过"),
+    NAME("名称")
 }
 
 data class PoolTagChip(
@@ -73,10 +74,16 @@ class FoodPoolViewModel @Inject constructor(
     private val sortMode = MutableStateFlow(PoolSort.RECENTLY_ADDED)
     private val queryFlow = MutableStateFlow("")
     private val selectedTagFlow = MutableStateFlow<String?>(null)
+    private val selectionFlow = MutableStateFlow(SelectionState())
 
     init {
         observePool()
     }
+
+    private data class SelectionState(
+        val active: Boolean = false,
+        val ids: Set<String> = emptySet()
+    )
 
     private data class PoolDataSnapshot(
         val options: List<SavedOption>,
@@ -113,7 +120,7 @@ class FoodPoolViewModel @Inject constructor(
                 PoolFilterSnapshot(tab, sort, query, tag)
             }
 
-            combine(dataFlow, filterFlow) { data, filter ->
+            combine(dataFlow, filterFlow, selectionFlow) { data, filter, selection ->
                 val (options, collectionsByOption, tagsMap, tagColors) = data
                 val (tab, sort, query, selectedTag) = filter
 
@@ -153,12 +160,10 @@ class FoodPoolViewModel @Inject constructor(
                         when (sort) {
                             PoolSort.RECENTLY_ADDED ->
                                 FoodPoolFilter.sort(list, FoodPoolFilter.SortMode.RECENTLY_ADDED)
-                            PoolSort.NAME ->
-                                FoodPoolFilter.sort(list, FoodPoolFilter.SortMode.NAME)
-                            PoolSort.RECENTLY_VISITED ->
-                                FoodPoolFilter.sort(list, FoodPoolFilter.SortMode.RECENTLY_VISITED)
                             PoolSort.RECENTLY_CHOSEN ->
                                 FoodPoolFilter.sort(list, FoodPoolFilter.SortMode.RECENTLY_CHOSEN)
+                            PoolSort.NAME ->
+                                FoodPoolFilter.sort(list, FoodPoolFilter.SortMode.NAME)
                         }
                     }
 
@@ -169,6 +174,12 @@ class FoodPoolViewModel @Inject constructor(
                 val chipTagsByOption = tagsMap.mapValues { (_, names) ->
                     names.map { n -> PoolTagChip(name = n, colorArgb = tagColors[n]) }
                 }
+
+                // 自动裁剪已失效的选中 ID，避免数据并发变更导致计数虚高
+                val visibleIds = filtered.map { it.id }.toSet()
+                val effectiveSelectedIds = if (selection.active) {
+                    selection.ids.intersect(visibleIds)
+                } else emptySet()
 
                 FoodPoolUiState(
                     isLoading = false,
@@ -182,9 +193,8 @@ class FoodPoolViewModel @Inject constructor(
                     tagsByOption = chipTagsByOption,
                     totalCount = options.count { it.importStatus != ImportStatus.NEEDS_REVIEW },
                     reviewCount = options.count { it.importStatus == ImportStatus.NEEDS_REVIEW },
-                    // v1.3.0：选择态跨数据刷新保留（批量操作对失效 id 天然容忍，无需裁剪）
-                    selectionMode = _uiState.value.selectionMode,
-                    selectedIds = _uiState.value.selectedIds
+                    selectionMode = selection.active,
+                    selectedIds = effectiveSelectedIds
                 )
             }.collect { state ->
                 _uiState.value = state
@@ -199,37 +209,96 @@ class FoodPoolViewModel @Inject constructor(
 
     // ── v1.3.0：待整理多选整理 ──
 
-    /** 长按进入选择态（仅待整理 Tab 由 UI 触发） */
-    fun enterSelection(id: String) {
-        _uiState.value = _uiState.value.copy(selectionMode = true, selectedIds = setOf(id))
+    /** 进入选择态（支持长按或点「批量」按钮进入） */
+    fun enterSelection(id: String? = null) {
+        val initial = if (id != null) setOf(id) else emptySet()
+        selectionFlow.value = SelectionState(active = true, ids = initial)
     }
 
     fun toggleSelection(id: String) {
-        val s = _uiState.value
-        if (!s.selectionMode) return
-        val next = if (id in s.selectedIds) s.selectedIds - id else s.selectedIds + id
-        // 选空自动退出选择态
-        _uiState.value = s.copy(selectionMode = next.isNotEmpty(), selectedIds = next)
+        val cur = selectionFlow.value
+        if (!cur.active) return
+        val next = if (id in cur.ids) cur.ids - id else cur.ids + id
+        selectionFlow.value = SelectionState(active = true, ids = next)
     }
 
     /** 全选当前可见列表（items 已是当前 Tab/搜索过滤结果） */
     fun selectAllVisible() {
-        val s = _uiState.value
-        if (!s.selectionMode) return
-        _uiState.value = s.copy(selectedIds = s.items.map { it.id }.toSet())
+        val cur = selectionFlow.value
+        if (!cur.active) return
+        selectionFlow.value = SelectionState(
+            active = true,
+            ids = _uiState.value.items.map { it.id }.toSet()
+        )
     }
 
     fun clearSelection() {
-        _uiState.value = _uiState.value.copy(selectionMode = false, selectedIds = emptySet())
+        selectionFlow.value = SelectionState(active = false, ids = emptySet())
     }
 
-    /** 批量确认入库：选中项 importStatus 置 COMPLETE（与编辑保存同语义，不动名称/标签） */
-    fun batchCompleteSelected() {
+    /** 单条快速整理入库：一步完成改名/补商圈 + 归入目标列表 + 标记整理完成 */
+    fun reviewAndComplete(
+        optionId: String,
+        newName: String,
+        newArea: String,
+        targetCollection: CollectionType,
+        onDone: (savedName: String) -> Unit
+    ) {
+        val trimmedName = newName.trim()
+        if (trimmedName.isEmpty()) return
+        val trimmedArea = newArea.trim().takeIf { it.isNotEmpty() }
+        viewModelScope.launch {
+            runCatching {
+                val existing = repository.getById(optionId) ?: return@launch
+                val now = System.currentTimeMillis()
+                repository.upsert(
+                    existing.copy(
+                        name = trimmedName,
+                        areaText = trimmedArea,
+                        importStatus = ImportStatus.COMPLETE,
+                        updatedAt = now
+                    )
+                )
+                val existingColls = repository.observeCollections(optionId).first().map { it.collectionType }.toSet()
+                val nextColls = (existingColls - CollectionType.AVOIDED) + targetCollection
+                repository.setCollections(optionId, nextColls)
+            }
+            onDone(trimmedName)
+        }
+    }
+
+    /** 单条删除待整理项（若被历史引用则安全跳过） */
+    fun deleteSingle(optionId: String, onDone: (deleted: Boolean) -> Unit) {
+        viewModelScope.launch {
+            val referenced = runCatching { repository.isReferencedByHistory(optionId) }.getOrDefault(false)
+            if (referenced) {
+                onDone(false)
+            } else {
+                runCatching { repository.deleteByIds(listOf(optionId)) }
+                onDone(true)
+            }
+        }
+    }
+
+    /** 批量确认入库并归入目标列表，同时清空选择态 */
+    fun batchCompleteSelected(
+        targetCollection: CollectionType = CollectionType.WANT_TO_TRY,
+        onDone: (count: Int) -> Unit = {}
+    ) {
         val ids = _uiState.value.selectedIds.toList()
         if (ids.isEmpty()) return
         viewModelScope.launch {
-            runCatching { repository.markCompleted(ids) }
+            runCatching {
+                for (id in ids) {
+                    val existing = repository.observeCollections(id).first().map { it.collectionType }.toSet()
+                    if (targetCollection !in existing) {
+                        repository.setCollections(id, (existing - CollectionType.AVOIDED) + targetCollection)
+                    }
+                }
+                repository.markCompleted(ids)
+            }
             clearSelection()
+            onDone(ids.size)
         }
     }
 

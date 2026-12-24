@@ -4,6 +4,7 @@ import com.what2eat.domain.history.HistoryFilterState
 import com.what2eat.domain.history.MonthlyReport
 import com.what2eat.domain.history.HistoryStats
 import com.what2eat.domain.model.CollectionType
+import com.what2eat.feature.common.MealFeedbackTarget
 
 /**
  * 历史页 UI 状态。
@@ -33,7 +34,9 @@ data class HistoryUiState(
     /** v1.4.0：标签筛选项（历史中出现过的标签名，字典序） */
     val tagFilters: List<String> = emptyList(),
     /** v1.6.0：标签颜色（无行 = 默认色，map 中不出现） */
-    val tagColors: Map<String, Int> = emptyMap()
+    val tagColors: Map<String, Int> = emptyMap(),
+    /** v1.10.0：当前打开的吃后打卡目标 */
+    val feedbackTarget: MealFeedbackTarget? = null
 )
 
 /**
@@ -62,6 +65,8 @@ data class HistoryItem(
     val areaText: String? = null,
     /** v1.3.0：是否池决策（模式筛选用；默认 false 兼容既有构造） */
     val isPoolDecision: Boolean = false,
+    /** v1.10.0：池决策对应的 SavedOption ID（存在时可一键打开吃后打卡） */
+    val optionId: String? = null,
     /** v1.4.0：池决策选项的所属列表（列表筛选用；分类决策为空集） */
     val collections: Set<CollectionType> = emptySet(),
     /** v1.4.0：池决策选项的标签（标签筛选用；分类决策为空集） */

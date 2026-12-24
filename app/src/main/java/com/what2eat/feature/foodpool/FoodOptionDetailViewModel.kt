@@ -2,11 +2,19 @@ package com.what2eat.feature.foodpool
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.what2eat.domain.feedback.MealFeedbackVerdict
+import com.what2eat.domain.model.CollectionType
 import com.what2eat.domain.model.OptionPreferenceLevel
 import com.what2eat.domain.model.PersonOptionPreference
 import com.what2eat.domain.model.SavedOption
 import com.what2eat.domain.repository.PersonProfileRepository
 import com.what2eat.domain.repository.SavedOptionRepository
+import com.what2eat.domain.search.PlatformSearchLauncher
+import com.what2eat.domain.search.SearchLauncher
+import com.what2eat.domain.search.SearchPlatform
+import com.what2eat.domain.search.SearchQueryBuilder
+import com.what2eat.domain.usecase.ApplyMealFeedbackUseCase
+import com.what2eat.feature.common.MealFeedbackTarget
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,13 +47,22 @@ data class FoodOptionDetailState(
 @HiltViewModel
 class FoodOptionDetailViewModel @Inject constructor(
     private val optionRepository: SavedOptionRepository,
-    private val personRepository: PersonProfileRepository
+    private val personRepository: PersonProfileRepository,
+    private val platformSearchLauncher: PlatformSearchLauncher,
+    private val searchLauncher: SearchLauncher,
+    private val applyMealFeedback: ApplyMealFeedbackUseCase
 ) : ViewModel() {
 
     private val optionIdFlow = MutableStateFlow<String?>(null)
 
     private val _uiState = MutableStateFlow(FoodOptionDetailState())
     val uiState: StateFlow<FoodOptionDetailState> = _uiState.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow<String?>(null)
+    val searchQuery: StateFlow<String?> = _searchQuery.asStateFlow()
+
+    private val _feedbackTarget = MutableStateFlow<MealFeedbackTarget?>(null)
+    val feedbackTarget: StateFlow<MealFeedbackTarget?> = _feedbackTarget.asStateFlow()
 
     fun load(optionId: String) {
         if (optionIdFlow.value == optionId) return
@@ -156,6 +173,71 @@ class FoodOptionDetailViewModel @Inject constructor(
                     message = "已删除"
                 )
             }
+        }
+    }
+
+    // ── 快捷闭环：一键平台搜店 & 吃后打卡 ──
+
+    fun openSearchPanel() {
+        val option = _uiState.value.option ?: return
+        _searchQuery.value = SearchQueryBuilder.build(option.name, option.areaText).query
+    }
+
+    fun hideSearchPanel() {
+        _searchQuery.value = null
+    }
+
+    fun onPlatformSearch(platform: SearchPlatform) {
+        val query = _searchQuery.value ?: return
+        val result = platformSearchLauncher.launch(platform, query)
+        _uiState.value = _uiState.value.copy(message = result.message)
+    }
+
+    fun onCopySearch() {
+        val query = _searchQuery.value ?: return
+        val result = searchLauncher.copyQuery(query)
+        _uiState.value = _uiState.value.copy(
+            message = if (result.success) "已复制：$query" else result.message
+        )
+    }
+
+    fun openFeedback() {
+        val option = _uiState.value.option ?: return
+        viewModelScope.launch {
+            val profiles = personRepository.observeEnabled().first()
+            val initialPrefs = optionRepository.getPreferences(option.id)
+                .associate { it.personId to it.preferenceLevel }
+            val currentCollections: Set<CollectionType> = optionRepository
+                .observeCollections(option.id)
+                .first()
+                .map { it.collectionType }
+                .toSet()
+            _feedbackTarget.value = MealFeedbackTarget(
+                sessionId = null,
+                optionId = option.id,
+                optionName = option.name,
+                areaText = option.areaText,
+                currentCollections = currentCollections,
+                profiles = profiles,
+                initialPreferences = initialPrefs
+            )
+        }
+    }
+
+    fun hideFeedback() {
+        _feedbackTarget.value = null
+    }
+
+    fun submitFeedback(
+        verdict: MealFeedbackVerdict,
+        preferences: Map<String, OptionPreferenceLevel>,
+        note: String
+    ) {
+        val target = _feedbackTarget.value ?: return
+        viewModelScope.launch {
+            val msg = applyMealFeedback(target.optionId, verdict, preferences, note)
+            _feedbackTarget.value = null
+            _uiState.value = _uiState.value.copy(message = msg)
         }
     }
 

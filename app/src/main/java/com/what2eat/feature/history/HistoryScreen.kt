@@ -3,10 +3,13 @@ package com.what2eat.feature.history
 import com.what2eat.core.designsystem.icon.What2EatIcons
 import com.what2eat.core.designsystem.component.TagChip
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,8 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -29,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -52,6 +55,7 @@ import com.what2eat.domain.history.HistoryStats
 import com.what2eat.domain.history.HistoryTimeFilter
 import com.what2eat.domain.history.MonthlyReport
 import com.what2eat.domain.model.CollectionType
+import com.what2eat.feature.common.MealFeedbackSheet
 import com.what2eat.feature.common.PlatformSearchSheet
 
 /**
@@ -68,6 +72,8 @@ fun HistoryScreen(
     viewModel: HistoryViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val feedbackTarget by viewModel.feedbackTarget.collectAsStateWithLifecycle()
+    val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     // v1.3.0：月度报告 Sheet
     var showMonthlyReport by remember { mutableStateOf(false) }
@@ -79,7 +85,15 @@ fun HistoryScreen(
         viewModel.consumeSearchMessage()
     }
 
+    // v1.10.0：展示吃后打卡结果提示
+    LaunchedEffect(feedbackMessage) {
+        val msg = feedbackMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        viewModel.consumeFeedbackMessage()
+    }
+
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
         Column(
@@ -135,18 +149,45 @@ fun HistoryScreen(
                 }
                 else -> {
                     LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 20.dp, end = 20.dp, top = 16.dp, bottom = 96.dp
+                        ),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         item(key = "title") {
-                            Text(
-                                text = stringResource(R.string.history_title),
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(vertical = 8.dp)
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.history_title),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                                if (uiState.monthlyReport != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable { showMonthlyReport = true }
+                                    ) {
+                                        Text(
+                                            text = "月度报告 ›",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         // ── v1.3.0：三维筛选（时间/人物/模式；统计卡与月报保持全量口径） ──
@@ -165,19 +206,10 @@ fun HistoryScreen(
                             )
                         }
 
-                        // ── v0.8.1：统计卡 ──
+                        // ── v0.8.1：V5 统计卡 ──
                         uiState.stats?.let { stats ->
                             item(key = "stats") {
                                 StatsCard(stats = stats)
-                            }
-                        }
-
-                        // ── v1.3.0：月度报告入口 ──
-                        if (uiState.monthlyReport != null) {
-                            item(key = "monthly_report_entry") {
-                                TextButton(onClick = { showMonthlyReport = true }) {
-                                    Text("月度报告")
-                                }
                             }
                         }
 
@@ -195,7 +227,10 @@ fun HistoryScreen(
                             items(group.items, key = { it.sessionId }) { item ->
                                 HistoryCard(
                                     item = item,
-                                    onSearchAgain = { viewModel.showSearchPanel(item.categoryName, item.areaText) }
+                                    onSearchAgain = { viewModel.showSearchPanel(item.categoryName, item.areaText) },
+                                    onCheckIn = if (item.optionId != null) {
+                                        { viewModel.openFeedback(item) }
+                                    } else null
                                 )
                             }
                         }
@@ -231,6 +266,15 @@ fun HistoryScreen(
         uiState.monthlyReport?.let { report ->
             MonthlyReportSheet(report = report, onDismiss = { showMonthlyReport = false })
         }
+    }
+
+    // v1.10.0：吃后打卡 & 列表流转面板
+    feedbackTarget?.let { target ->
+        MealFeedbackSheet(
+            target = target,
+            onDismiss = viewModel::hideFeedback,
+            onSubmit = viewModel::submitFeedback
+        )
     }
 }
 
@@ -375,14 +419,12 @@ private fun MonthlyReportSheet(report: MonthlyReport, onDismiss: () -> Unit) {
  */
 @Composable
 private fun StatsCard(stats: HistoryStats) {
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 2.dp
     ) {
         Column(
             modifier = Modifier
@@ -500,16 +542,21 @@ private fun formatReroll(value: Double): String {
 @Composable
 private fun HistoryCard(
     item: HistoryItem,
-    onSearchAgain: () -> Unit
+    onSearchAgain: () -> Unit,
+    onCheckIn: (() -> Unit)? = null
 ) {
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        )
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 2.dp
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Icon(
                     imageVector = What2EatIcons.Restaurant,
                     contentDescription = null,
@@ -520,8 +567,22 @@ private fun HistoryCard(
                     text = item.categoryName,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 8.dp)
+                    modifier = Modifier.weight(1f, fill = false)
                 )
+                item.collections.firstOrNull()?.let { firstColl ->
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            text = firstColl.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -539,13 +600,23 @@ private fun HistoryCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            // Stage 3.2：再次搜索
+            // Stage 3.2：再次搜索 + v1.10.0：吃后打卡
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp),
                 horizontalArrangement = Arrangement.End
             ) {
+                if (onCheckIn != null) {
+                    TextButton(onClick = onCheckIn) {
+                        Icon(
+                            imageVector = What2EatIcons.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text("吃后打卡", modifier = Modifier.padding(start = 4.dp))
+                    }
+                }
                 TextButton(onClick = onSearchAgain) {
                     Icon(
                         imageVector = What2EatIcons.Search,

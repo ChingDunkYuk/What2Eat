@@ -1,6 +1,5 @@
 package com.what2eat.feature.foodpool
 
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,27 +27,36 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -65,8 +73,10 @@ import com.what2eat.core.designsystem.animation.entranceBounce
 import com.what2eat.core.designsystem.animation.gentleBob
 import com.what2eat.core.designsystem.component.TagChip
 import com.what2eat.core.designsystem.icon.What2EatIcons
+import com.what2eat.domain.model.CollectionType
 import com.what2eat.domain.model.ImportStatus
 import com.what2eat.domain.model.SavedOption
+import kotlinx.coroutines.launch
 
 /**
  * 吃饭池主页（V5 视觉升级：紧凑搜索/排序合一 + 暖奶油底衬纯白店铺卡 + 卡片直接透出列表徽章与彩色标签）。
@@ -76,6 +86,7 @@ import com.what2eat.domain.model.SavedOption
 fun FoodPoolScreen(
     onAddClick: () -> Unit,
     onOptionClick: (SavedOption) -> Unit,
+    onEditOptionClick: (SavedOption) -> Unit = onOptionClick,
     initialTab: String? = null,
     viewModel: FoodPoolViewModel = hiltViewModel()
 ) {
@@ -92,10 +103,16 @@ fun FoodPoolScreen(
     var showTagManage by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
-    val context = LocalContext.current
+    var showBatchApproveDialog by remember { mutableStateOf(false) }
+    var reviewingOption by remember { mutableStateOf<SavedOption?>(null) }
+    var pendingDeleteOption by remember { mutableStateOf<SavedOption?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val showSnack: (String) -> Unit = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             if (uiState.selectionMode) {
                 TopAppBar(
@@ -129,7 +146,7 @@ fun FoodPoolScreen(
                             modifier = Modifier.weight(1f)
                         ) { Text("删除(${uiState.selectedIds.size})") }
                         Button(
-                            onClick = viewModel::batchCompleteSelected,
+                            onClick = { showBatchApproveDialog = true },
                             enabled = uiState.selectedIds.isNotEmpty(),
                             shape = RoundedCornerShape(50),
                             modifier = Modifier.weight(1.4f)
@@ -417,27 +434,73 @@ fun FoodPoolScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        val isReviewTab = uiState.selectedTab == PoolTab.NEEDS_REVIEW
+                        if (isReviewTab && !uiState.selectionMode) {
+                            item(key = "needs_review_header") {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "收件箱草稿暂不参与抽签，轻触卡片一步入库",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(end = 10.dp)
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .clickable { viewModel.enterSelection() }
+                                        ) {
+                                            Text(
+                                                text = "批量",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         itemsIndexed(uiState.items, key = { _, option -> option.id }) { index, option ->
-                            val reviewTab = uiState.selectedTab == PoolTab.NEEDS_REVIEW
                             OptionCard(
                                 option = option,
-                                badgeLabel = if (option.importStatus == ImportStatus.NEEDS_REVIEW) {
-                                    "待整理"
-                                } else {
-                                    uiState.primaryBadgeByOption[option.id]
+                                badgeLabel = when {
+                                    uiState.selectionMode -> null
+                                    isReviewTab -> "去整理 ›"
+                                    option.importStatus == ImportStatus.NEEDS_REVIEW -> "待整理"
+                                    else -> uiState.primaryBadgeByOption[option.id]
                                 },
-                                isPrimaryAccentBadge = option.importStatus == ImportStatus.NEEDS_REVIEW ||
+                                isPrimaryAccentBadge = isReviewTab ||
+                                    option.importStatus == ImportStatus.NEEDS_REVIEW ||
                                     uiState.primaryBadgeByOption[option.id] == "常吃",
                                 tags = uiState.tagsByOption[option.id].orEmpty(),
+                                selectionMode = uiState.selectionMode,
                                 selected = uiState.selectionMode && option.id in uiState.selectedIds,
                                 onClick = {
-                                    if (uiState.selectionMode) {
-                                        viewModel.toggleSelection(option.id)
-                                    } else {
-                                        onOptionClick(option)
+                                    when {
+                                        uiState.selectionMode -> viewModel.toggleSelection(option.id)
+                                        isReviewTab -> reviewingOption = option
+                                        else -> onOptionClick(option)
                                     }
                                 },
-                                onLongClick = if (reviewTab && !uiState.selectionMode) {
+                                onLongClick = if (isReviewTab && !uiState.selectionMode) {
                                     { viewModel.enterSelection(option.id) }
                                 } else {
                                     null
@@ -469,12 +532,71 @@ fun FoodPoolScreen(
                         } else {
                             "已删除 $deleted 项"
                         }
-                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                        showSnack(msg)
                     }
                 }) { Text("删除") }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) { Text("取消") }
+            }
+        )
+    }
+
+    // 单条快速整理抽屉（改名 + 商圈 + 选列表 + 确认入库一步完成）
+    reviewingOption?.let { option ->
+        ReviewOptionSheet(
+            option = option,
+            onDismiss = { reviewingOption = null },
+            onOpenFullEdit = {
+                reviewingOption = null
+                onEditOptionClick(option)
+            },
+            onDelete = {
+                reviewingOption = null
+                pendingDeleteOption = option
+            },
+            onConfirm = { newName, newArea, target ->
+                reviewingOption = null
+                viewModel.reviewAndComplete(option.id, newName, newArea, target) { savedName ->
+                    showSnack("已收入「$savedName」到【${target.label}】，现在可参与抽签")
+                }
+            }
+        )
+    }
+
+    // 批量确认入库归类弹窗
+    if (showBatchApproveDialog) {
+        val count = uiState.selectedIds.size
+        ReviewApproveDialog(
+            title = "将选中的 $count 间铺头收入边个列表？",
+            confirmPrefix = "批量入库($count)",
+            onConfirm = { target ->
+                showBatchApproveDialog = false
+                viewModel.batchCompleteSelected(target) { doneCount ->
+                    showSnack("已将 $doneCount 间铺头收入【${target.label}】，现在可参与抽签")
+                }
+            },
+            onDismiss = { showBatchApproveDialog = false }
+        )
+    }
+
+    // 单条删除确认弹窗
+    pendingDeleteOption?.let { option ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteOption = null },
+            title = { Text("删除「${option.name}」？") },
+            text = { Text("删除后不可撤销；若曾被历史记录引用会自动保留。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDeleteOption = null
+                    viewModel.deleteSingle(option.id) { deleted ->
+                        val msg = if (deleted) "已删除「${option.name}」" else "该铺头已被历史引用，无法删除"
+                        showSnack(msg)
+                    }
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteOption = null }) { Text("取消") }
             }
         )
     }
@@ -492,6 +614,7 @@ private fun OptionCard(
     tags: List<PoolTagChip>,
     onClick: () -> Unit,
     entranceDelayMillis: Int = 0,
+    selectionMode: Boolean = false,
     selected: Boolean = false,
     onLongClick: (() -> Unit)? = null
 ) {
@@ -551,7 +674,28 @@ private fun OptionCard(
                     )
                 }
 
-                if (!badgeLabel.isNullOrBlank()) {
+                if (selectionMode) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        border = BorderStroke(
+                            1.5.dp,
+                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                        ),
+                        modifier = Modifier.size(22.dp)
+                    ) {
+                        if (selected) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = What2EatIcons.Check,
+                                    contentDescription = "已选",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+                } else if (!badgeLabel.isNullOrBlank()) {
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = if (isPrimaryAccentBadge) {
@@ -593,6 +737,253 @@ private fun OptionCard(
             }
         }
     }
+}
+
+/**
+ * 待整理单条快速整理底部抽屉：改店名 + 选填商圈 + 选目标列表 + 一键确认入库。
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun ReviewOptionSheet(
+    option: SavedOption,
+    onDismiss: () -> Unit,
+    onOpenFullEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onConfirm: (name: String, area: String, target: CollectionType) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isPlaceholder = option.name.startsWith("待确认店铺") || option.name.startsWith("美团")
+    var name by remember(option.id) { mutableStateOf(option.name) }
+    var area by remember(option.id) { mutableStateOf(option.areaText.orEmpty()) }
+    var selectedCollection by remember(option.id) { mutableStateOf(CollectionType.WANT_TO_TRY) }
+    val choices = listOf(
+        CollectionType.WANT_TO_TRY,
+        CollectionType.FREQUENT,
+        CollectionType.VISITED,
+        CollectionType.TAKEOUT,
+        CollectionType.HOME_COOK
+    )
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "快速整理入库",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "完整编辑 ›",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onOpenFullEdit)
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                )
+            }
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = { if (it.length <= 50) name = it },
+                label = { Text("店名 / 菜名") },
+                supportingText = if (isPlaceholder && name == option.name) {
+                    { Text("当前为分享占位名，建议改成真实店名", color = MaterialTheme.colorScheme.primary) }
+                } else null,
+                trailingIcon = if (name.isNotEmpty()) {
+                    {
+                        Icon(
+                            imageVector = What2EatIcons.Clear,
+                            contentDescription = "清空",
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable { name = "" }
+                        )
+                    }
+                } else null,
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = area,
+                onValueChange = { if (it.length <= 30) area = it },
+                label = { Text("商圈 / 区域（可选）") },
+                placeholder = { Text("如：天河体育西、番禺万博") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "收入边个列表",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    choices.forEach { coll ->
+                        val active = selectedCollection == coll
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(
+                                1.dp,
+                                if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else Color.Transparent
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { selectedCollection = coll }
+                        ) {
+                            Text(
+                                text = coll.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = onDelete,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.height(46.dp)
+                ) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
+                Button(
+                    onClick = { onConfirm(name, area, selectedCollection) },
+                    enabled = name.isNotBlank(),
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp)
+                ) {
+                    Text("确认入库 · ${selectedCollection.label}", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReviewApproveDialog(
+    title: String,
+    confirmPrefix: String,
+    onConfirm: (CollectionType) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val choices = listOf(
+        CollectionType.WANT_TO_TRY,
+        CollectionType.FREQUENT,
+        CollectionType.VISITED,
+        CollectionType.TAKEOUT,
+        CollectionType.HOME_COOK
+    )
+    var selected by remember { mutableStateOf(CollectionType.WANT_TO_TRY) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "入库后会自动移出「待整理」，并加入抽签候选池。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    choices.forEach { coll ->
+                        val active = selected == coll
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(
+                                1.dp,
+                                if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else Color.Transparent
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { selected = coll }
+                        ) {
+                            Text(
+                                text = coll.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(selected) },
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = Color.White
+                )
+            ) {
+                Text("$confirmPrefix · ${selected.label}", fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("取消", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    )
 }
 
 @Composable

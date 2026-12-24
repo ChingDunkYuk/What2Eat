@@ -22,10 +22,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -45,6 +48,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.what2eat.R
 import com.what2eat.core.designsystem.animation.bounceClickable
@@ -52,6 +58,8 @@ import com.what2eat.core.designsystem.animation.entranceBounce
 import com.what2eat.core.designsystem.animation.gentleBob
 import com.what2eat.core.designsystem.icon.What2EatIcons
 import com.what2eat.domain.model.AppUsageMode
+import com.what2eat.domain.model.CollectionType
+import com.what2eat.feature.common.MealFeedbackSheet
 
 private val cantoneseVoiceovers = listOf(
     "「唔使头痕，交俾饭团仔同你哋拿主意啦～」",
@@ -77,6 +85,27 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val cantoIndex by viewModel.voiceoverIndex.collectAsStateWithLifecycle()
+    val feedbackTarget by viewModel.feedbackTarget.collectAsStateWithLifecycle()
+    val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // 挂后台跨午夜恢复到前台时，刷新相对日期（今日/寻日）与打卡提醒窗口
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshClock()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(feedbackMessage) {
+        val msg = feedbackMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        viewModel.consumeFeedbackMessage()
+    }
 
     // 切去其他菜单或子页后再返回首页时，自动切换下一句粤语旁白
     DisposableEffect(Unit) {
@@ -95,6 +124,7 @@ fun HomeScreen(
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -579,11 +609,20 @@ fun HomeScreen(
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(
+                        1.dp,
+                        if (uiState.showFeedbackPrompt) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        }
+                    ),
                     shadowElevation = 1.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .bounceClickable(onHistoryClick)
+                        .bounceClickable(
+                            if (uiState.showFeedbackPrompt) viewModel::openRecentFeedback else onHistoryClick
+                        )
                 ) {
                     Row(
                         modifier = Modifier
@@ -610,7 +649,8 @@ fun HomeScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             uiState.recentArea?.let { area ->
                                 Surface(
@@ -626,17 +666,59 @@ fun HomeScreen(
                                 }
                             }
                         }
-                        Text(
-                            text = "›",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        if (uiState.showFeedbackPrompt) {
+                            val promptLabel = if (CollectionType.WANT_TO_TRY in uiState.recentCollections) {
+                                "去打卡 ›"
+                            } else {
+                                "记一下 ›"
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .padding(start = 8.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable(onClick = viewModel::openRecentFeedback)
+                            ) {
+                                Text(
+                                    text = promptLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = "›",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+    }
+
+    SnackbarHost(
+        hostState = snackbarHostState,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = 12.dp)
+    )
+    }
+
+    feedbackTarget?.let { target ->
+        MealFeedbackSheet(
+            target = target,
+            onDismiss = viewModel::hideFeedbackSheet,
+            onDismissPromptForever = viewModel::dismissRecentFeedbackPrompt,
+            onSubmit = viewModel::submitRecentFeedback
+        )
     }
 }
 

@@ -3,6 +3,7 @@ package com.what2eat.feature.history
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.what2eat.domain.feedback.MealFeedbackVerdict
 import com.what2eat.domain.history.HistoryDateGrouper
 import com.what2eat.domain.history.HistoryFilter
 import com.what2eat.domain.history.HistoryFilterState
@@ -15,6 +16,7 @@ import com.what2eat.domain.model.CollectionType
 import com.what2eat.domain.model.DecisionMode
 import com.what2eat.domain.model.DecisionSession
 import com.what2eat.domain.model.FoodCategory
+import com.what2eat.domain.model.OptionPreferenceLevel
 import com.what2eat.domain.model.PersonProfile
 import com.what2eat.domain.model.SavedOption
 import com.what2eat.domain.model.SessionParticipant
@@ -27,19 +29,21 @@ import com.what2eat.domain.search.PlatformSearchLauncher
 import com.what2eat.domain.search.SearchLauncher
 import com.what2eat.domain.search.SearchPlatform
 import com.what2eat.domain.search.SearchQueryBuilder
+import com.what2eat.domain.usecase.ApplyMealFeedbackUseCase
+import com.what2eat.feature.common.MealFeedbackTarget
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.Date
-import java.util.Locale
+import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 
 /**
@@ -59,11 +63,13 @@ class HistoryViewModel @Inject constructor(
     private val foodCategoryRepository: FoodCategoryRepository,
     private val savedOptionRepository: SavedOptionRepository,
     private val platformSearchLauncher: PlatformSearchLauncher,
-    private val searchLauncher: SearchLauncher
+    private val searchLauncher: SearchLauncher,
+    private val applyMealFeedback: ApplyMealFeedbackUseCase
 ) : ViewModel() {
 
     companion object {
         private const val TAG = "HistoryViewModel"
+        private val TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
     }
 
     private val _uiState = MutableStateFlow(HistoryUiState())
@@ -75,8 +81,60 @@ class HistoryViewModel @Inject constructor(
     // 若 filterFlow 声明在 init 之后，combine 收集到 null 流 → NPE（v1.3.0 历史页闪退根因）。
     private val filterFlow = MutableStateFlow(HistoryFilterState())
 
+    private val _feedbackTarget = MutableStateFlow<MealFeedbackTarget?>(null)
+    val feedbackTarget: StateFlow<MealFeedbackTarget?> = _feedbackTarget.asStateFlow()
+
+    private val _feedbackMessage = MutableStateFlow<String?>(null)
+    val feedbackMessage: StateFlow<String?> = _feedbackMessage.asStateFlow()
+
     init {
         observeHistory()
+    }
+
+    // ── v1.10.0：吃后打卡闭环 ──
+
+    fun openFeedback(item: HistoryItem) {
+        val optionId = item.optionId ?: return
+        viewModelScope.launch {
+            val option = savedOptionRepository.getById(optionId) ?: return@launch
+            val profiles = personProfileRepository.observeEnabled().first()
+            val initialPrefs = savedOptionRepository.getPreferences(optionId)
+                .associate { it.personId to it.preferenceLevel }
+            val currentCollections = savedOptionRepository.observeCollections(optionId)
+                .first()
+                .map { it.collectionType }
+                .toSet()
+            _feedbackTarget.value = MealFeedbackTarget(
+                sessionId = item.sessionId,
+                optionId = option.id,
+                optionName = option.name,
+                areaText = option.areaText,
+                currentCollections = currentCollections,
+                profiles = profiles,
+                initialPreferences = initialPrefs
+            )
+        }
+    }
+
+    fun hideFeedback() {
+        _feedbackTarget.value = null
+    }
+
+    fun submitFeedback(
+        verdict: MealFeedbackVerdict,
+        preferences: Map<String, OptionPreferenceLevel>,
+        note: String
+    ) {
+        val target = _feedbackTarget.value ?: return
+        viewModelScope.launch {
+            val msg = applyMealFeedback(target.optionId, verdict, preferences, note)
+            _feedbackTarget.value = null
+            _feedbackMessage.value = msg
+        }
+    }
+
+    fun consumeFeedbackMessage() {
+        _feedbackMessage.value = null
     }
 
     // ── Stage 3.2：再次搜索 ──
@@ -239,6 +297,8 @@ class HistoryViewModel @Inject constructor(
                 areaText = option?.areaText,
                 // v1.3.0：模式筛选维度
                 isPoolDecision = session.decisionMode == DecisionMode.POOL_FIRST,
+                // v1.10.0：吃后打卡目标选项 ID
+                optionId = option?.id,
                 // v1.4.0：列表/标签筛选维度（分类决策为空集）
                 collections = option?.let { data.collectionsByOption[it.id] } ?: emptySet(),
                 tags = option?.let { data.tagsByOption[it.id] }?.toSet() ?: emptySet()
@@ -341,7 +401,7 @@ class HistoryViewModel @Inject constructor(
 
     private fun formatTime(millis: Long): String {
         return try {
-            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(millis))
+            Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(TIME_FORMATTER)
         } catch (e: Exception) {
             millis.toString()
         }

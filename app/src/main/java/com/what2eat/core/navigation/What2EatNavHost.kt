@@ -215,6 +215,9 @@ fun What2EatNavHost(initialOptionId: String? = null) {
                     },
                     onOptionClick = { option ->
                         navController.navigate(What2EatRoutes.foodOptionDetailRoute(option.id))
+                    },
+                    onEditOptionClick = { option ->
+                        navController.navigate(What2EatRoutes.foodOptionEditRoute(option.id))
                     }
                 )
             }

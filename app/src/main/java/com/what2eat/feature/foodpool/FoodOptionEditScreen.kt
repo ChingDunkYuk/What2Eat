@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -40,6 +41,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -108,9 +110,13 @@ fun FoodOptionEditScreen(
     val notesField = rememberFieldHandle()
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(if (optionId == null) "添加吃饭选项" else "编辑吃饭选项") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                ),
+                title = { Text(if (optionId == null) "添加铺头" else "编辑铺头") },
                 navigationIcon = {
                     IconButton(onClick = requestBack) {
                         What2EatBackIcon(contentDescription = "返回")
@@ -120,21 +126,26 @@ fun FoodOptionEditScreen(
         },
         // 底部操作栏：仅处理系统导航栏安全区，不做 imePadding（避免键盘弹出时高度膨胀挤占主体）
         bottomBar = {
-            Surface(shadowElevation = 8.dp) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                shadowElevation = 8.dp
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     OutlinedButton(
                         onClick = requestBack,
+                        shape = RoundedCornerShape(50),
                         modifier = Modifier.weight(1f)
                     ) { Text("取消") }
                     Button(
                         onClick = viewModel::save,
                         enabled = state.canSave && !state.isSaving,
+                        shape = RoundedCornerShape(50),
                         modifier = Modifier.weight(1f)
                     ) { Text("保存") }
                 }

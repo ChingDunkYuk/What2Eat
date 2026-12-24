@@ -1,37 +1,43 @@
 package com.what2eat.feature.preference
 
+import com.what2eat.core.designsystem.icon.What2EatBackIcon
 import com.what2eat.core.designsystem.icon.What2EatIcons
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -40,11 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.what2eat.R
 
 /**
- * 偏好设置页面。
- *
- * 按一级分类分组显示具体餐饮分类，
- * 每个分类支持五档偏好等级和独立的长期硬排除开关。
- * 支持搜索和筛选。
+ * 偏好设置页面（V5 暖奶油极简风 + 140+ 菜色一级分类折叠/展开）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,36 +55,91 @@ fun PreferenceScreen(
     viewModel: PreferenceViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-
     val personName = uiState.person?.name ?: "用户"
 
+    // 折叠状态：记录已收起的一级分类 ID（默认仅前 2 个大类展开，避免 140+ 菜色一次铺开过长）
+    var collapsedIds by remember { mutableStateOf<Set<String>?>(null) }
+    val allRootIds = remember(uiState.categoryGroups) {
+        uiState.categoryGroups.map { it.rootCategory.id }.toSet()
+    }
+    val effectiveCollapsed: Set<String> = when {
+        uiState.searchQuery.isNotBlank() || uiState.filter != PreferenceFilter.ALL -> emptySet()
+        collapsedIds != null -> collapsedIds!!
+        else -> uiState.categoryGroups.drop(2).map { it.rootCategory.id }.toSet()
+    }
+    val allExpanded = effectiveCollapsed.isEmpty()
+
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("${personName}的饮食偏好") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = What2EatIcons.Close,
-                            contentDescription = "返回"
-                        )
-                    }
-                }
-            )
-        }
+        containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            // ── V5 极简顶栏（统一返回箭头 + 一键展开/收起）──
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onBack)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            What2EatBackIcon(contentDescription = "返回")
+                        }
+                    }
+                    Text(
+                        text = "${personName}的饮食偏好",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+
+                if (uiState.categoryGroups.isNotEmpty() && uiState.searchQuery.isBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable {
+                                collapsedIds = if (allExpanded) allRootIds else emptySet()
+                            }
+                    ) {
+                        Text(
+                            text = if (allExpanded) "全部收起" else "全部展开",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
             // ── 搜索栏 ──
             OutlinedTextField(
                 value = uiState.searchQuery,
                 onValueChange = viewModel::onSearchQueryChange,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(16.dp),
                 placeholder = { Text(stringResource(R.string.preference_search_hint)) },
                 leadingIcon = { Icon(What2EatIcons.Search, contentDescription = null) },
                 trailingIcon = {
@@ -99,7 +156,7 @@ fun PreferenceScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(
@@ -143,14 +200,21 @@ fun PreferenceScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        horizontal = 16.dp,
-                        vertical = 8.dp
-                    ),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(uiState.categoryGroups) { group ->
-                        PreferenceGroupCard(group, viewModel)
+                    items(uiState.categoryGroups, key = { it.rootCategory.id }) { group ->
+                        val rootId = group.rootCategory.id
+                        val isExpanded = rootId !in effectiveCollapsed
+                        PreferenceGroupCard(
+                            group = group,
+                            expanded = isExpanded,
+                            onToggleExpand = {
+                                val current = effectiveCollapsed
+                                collapsedIds = if (isExpanded) current + rootId else current - rootId
+                            },
+                            viewModel = viewModel
+                        )
                     }
                 }
             }
@@ -159,34 +223,82 @@ fun PreferenceScreen(
 }
 
 /**
- * 一级分类分组卡片，包含子分类列表。
+ * 一级分类分组卡片（V5 纯白悬浮卡 + 可折叠/展开）。
  */
 @Composable
 private fun PreferenceGroupCard(
     group: CategoryPreferenceGroup,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
     viewModel: PreferenceViewModel
 ) {
-    Card(
+    val configuredCount = group.items.count { it.preferenceLevel != 0 || it.isHardExcluded }
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        )
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 2.dp
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = group.rootCategory.name,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleExpand)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = group.rootCategory.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${group.items.size} 款",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (configuredCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                text = "已设 $configuredCount",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
 
-            group.items.forEach { item ->
-                PreferenceItemRow(item, viewModel)
+                Text(
+                    text = if (expanded) "收起 ▲" else "展开 ▼",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                    group.items.forEach { item ->
+                        PreferenceItemRow(item, viewModel)
+                    }
+                }
             }
         }
     }
